@@ -8,6 +8,7 @@ import {
   exchangeHealthIdToken,
   exchangeProviderIdToken,
   fetchProviderIdProfile,
+  getPublicOrigin,
   ProviderIdAuthError,
 } from '@/lib/provider-id';
 
@@ -35,16 +36,19 @@ function resolveIsHttps(req: NextRequest): boolean {
 }
 
 function buildAppUrl(request: NextRequest, internalPath: string): URL {
+  // ใช้ getPublicOrigin(request) แทน request.nextUrl.origin เพื่อป้องกัน https://0.0.0.0:3000 ใน Docker
+  const origin = getPublicOrigin(request);
   const cleanInternal = internalPath.startsWith('/')
     ? internalPath
     : `/${internalPath}`;
+
   // ตัด /ythcar ออกก่อนเผื่อติดมา แล้วประกอบใหม่ให้มี BASE_PATH นำหน้าเสมอ
   const withoutBase =
     cleanInternal.replace(new RegExp(`^${BASE_PATH}(?=/|$)`), '') || '/';
   const fullPath =
     withoutBase === '/' ? BASE_PATH : `${BASE_PATH}${withoutBase}`;
 
-  return new URL(fullPath, request.nextUrl.origin);
+  return new URL(fullPath, origin);
 }
 
 function redirectWithError(request: NextRequest, errorCode: string) {

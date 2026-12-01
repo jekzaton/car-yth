@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { NextRequest } from 'next/server';
 
 export interface HealthIdTokenResponse {
   status: string;
@@ -68,9 +69,8 @@ export class ProviderIdAuthError extends Error {
 
 const FETCH_TIMEOUT_MS = 10_000;
 
-/**
- * แปลงเลขบัตรประชาชน 13 หลัก เป็น SHA-256 hex (ตัวพิมพ์เล็ก) เพื่อเทียบกับ hash_cid
- */
+// แปลงเลขบัตรประชาชน 13 หลัก เป็น SHA-256 hex (ตัวพิมพ์เล็ก) เพื่อเทียบกับ hash_cid
+
 export function hashCidSha256(cid: string): string {
   const cleanCid = cid.replace(/\D/g, '');
   return crypto
@@ -80,9 +80,8 @@ export function hashCidSha256(cid: string): string {
     .toLowerCase();
 }
 
-/**
- * ขั้นที่ 1: สร้าง URL สำหรับ Redirect ไปหน้า Login ของ Health ID
- */
+// ขั้นที่ 1: สร้าง URL สำหรับ Redirect ไปหน้า Login ของ Health ID
+
 export function buildHealthIdAuthorizeUrl(state: string): string {
   const healthIdUrl = process.env.HEALTH_ID_URL;
   const clientId = process.env.HEALTH_ID_CLIENT_ID;
@@ -104,10 +103,9 @@ export function buildHealthIdAuthorizeUrl(state: string): string {
   return url.toString();
 }
 
-/**
- * ขั้นที่ 2: นำ Authorization Code ไปแลก Health ID Access Token
- * POST {HealthID-URL}/api/v1/token (application/x-www-form-urlencoded)
- */
+// ขั้นที่ 2: นำ Authorization Code ไปแลก Health ID Access Token
+// POST {HealthID-URL}/api/v1/token (application/x-www-form-urlencoded)
+
 export async function exchangeHealthIdToken(code: string): Promise<string> {
   const healthIdUrl = process.env.HEALTH_ID_URL;
   const clientId = process.env.HEALTH_ID_CLIENT_ID;
@@ -158,10 +156,9 @@ export async function exchangeHealthIdToken(code: string): Promise<string> {
   return json.data.access_token;
 }
 
-/**
- * ขั้นที่ 3: นำ Health ID Access Token ไปแลก Provider ID Access Token
- * POST {Provider-URL}/api/v1/services/token (application/json)
- */
+// ขั้นที่ 3: นำ Health ID Access Token ไปแลก Provider ID Access Token
+// POST {Provider-URL}/api/v1/services/token (application/json)
+
 export async function exchangeProviderIdToken(
   healthIdAccessToken: string,
 ): Promise<string> {
@@ -274,4 +271,39 @@ export async function fetchProviderIdProfile(
     ...json.data,
     hash_cid: json.data.hash_cid.toLowerCase(),
   };
+}
+
+/**
+ * หา Public Origin จริงของระบบ (ป้องกันการได้ https://0.0.0.0:3000 ภายใน Docker)
+ */
+export function getPublicOrigin(request: NextRequest): string {
+  // 1. ใช้ค่าจาก .env (APP_URL) เป็นหลักถ้ากำหนดไว้ (เช่น https://your-domain.go.th)
+  const configuredAppUrl = process.env.APP_URL?.trim();
+  if (configuredAppUrl) {
+    return configuredAppUrl.replace(/\/$/, '');
+  }
+
+  // 2. อ่านจาก Reverse Proxy Headers (Nginx / Cloudflare / Traefik)
+  const forwardedHost = request.headers
+    .get('x-forwarded-host')
+    ?.split(',')[0]
+    ?.trim();
+  const forwardedProto =
+    request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() || 'https';
+
+  if (forwardedHost && !forwardedHost.startsWith('0.0.0.0')) {
+    return `${forwardedProto}://${forwardedHost}`;
+  }
+
+  // 3. อ่านจาก Host Header ปกติ (หากไม่ใช่ 0.0.0.0)
+  const host = request.headers.get('host')?.trim();
+  if (host && !host.startsWith('0.0.0.0')) {
+    const proto =
+      host.startsWith('localhost') || host.startsWith('127.0.0.1')
+        ? 'http'
+        : forwardedProto;
+    return `${proto}://${host}`;
+  }
+
+  return request.nextUrl.origin;
 }

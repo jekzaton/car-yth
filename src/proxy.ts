@@ -10,10 +10,8 @@ interface AuthTokenPayload {
   mustChangePassword: boolean;
 }
 
-const BASE_PATH = '/ythcar';
-// ปลายทางเมื่อยังไม่ Login หรือ Session หมดอายุ (ตามที่คุณระบุ)
-const EXTERNAL_SIGNIN_PATH = '/ythcar/signin';
-const LOCAL_SIGNIN_PATH = '/signin';
+const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? '/ythcar';
+const SIGNIN_FULL_PATH = `${BASE_PATH}/signin`;
 
 const authRoutes = ['/signin', '/signup'];
 const CHANGE_PASSWORD_ROUTE = '/change-password';
@@ -43,7 +41,6 @@ async function getAuthPayload(
   try {
     const { payload } = await jwtVerify(token, secretKey);
 
-    // รองรับทั้ง payload.userId และ payload.sub
     const userId = Number(payload.userId ?? payload.sub);
     const cid = String(payload.cid ?? '');
     const statusLevel = String(payload.statusLevel ?? '');
@@ -77,6 +74,38 @@ async function getAuthPayload(
 // ============================================================
 
 /**
+ * หา Public Origin จริงของระบบ (ป้องกัน https://0.0.0.0:3000 ภายใน Docker)
+ */
+function getPublicOrigin(request: NextRequest): string {
+  const configuredAppUrl = process.env.APP_URL?.trim();
+  if (configuredAppUrl) {
+    return configuredAppUrl.replace(/\/$/, '');
+  }
+
+  const forwardedHost = request.headers
+    .get('x-forwarded-host')
+    ?.split(',')[0]
+    ?.trim();
+  const forwardedProto =
+    request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() || 'https';
+
+  if (forwardedHost && !forwardedHost.startsWith('0.0.0.0')) {
+    return `${forwardedProto}://${forwardedHost}`;
+  }
+
+  const host = request.headers.get('host')?.trim();
+  if (host && !host.startsWith('0.0.0.0')) {
+    const proto =
+      host.startsWith('localhost') || host.startsWith('127.0.0.1')
+        ? 'http'
+        : forwardedProto;
+    return `${proto}://${host}`;
+  }
+
+  return request.nextUrl.origin;
+}
+
+/**
  * ตัด /ythcar ด้านหน้าออกให้เป็น Path ภายในแอปเสมอ (เช่น /ythcar/dashboard -> /dashboard)
  */
 function normalizePathname(rawPathname: string): string {
@@ -100,21 +129,25 @@ function getHomePath(statusLevel: StatusLevel): string {
 }
 
 /**
- * สร้าง URL สำหรับ Redirect ภายในโปรเจกต์ (/ythcar/...)
+ * สร้าง URL สำหรับ Redirect ภายในโปรเจกต์โดยใช้ Public Origin จริงและมี /ythcar นำหน้าเสมอ
  */
 function redirectInternal(request: NextRequest, internalPath: string) {
-  const url = request.nextUrl.clone();
-  url.pathname = internalPath;
-  url.search = '';
-  return NextResponse.redirect(url);
+  const origin = getPublicOrigin(request);
+  const cleanInternal = internalPath.startsWith('/')
+    ? internalPath
+    : `/${internalPath}`;
+  const fullPath =
+    cleanInternal === '/' ? BASE_PATH : `${BASE_PATH}${cleanInternal}`;
+
+  return NextResponse.redirect(new URL(fullPath, origin));
 }
 
 /**
- * ส่งไปหน้า /ythcar/signin พร้อมลบ Cookie เก่าที่หมดอายุ
+ * ส่งไปหน้า /ythcar/signin ด้วย Public Origin จริง พร้อมลบ Cookie เก่าที่หมดอายุ
  */
-function redirectToExternalSignin(request: NextRequest, deleteCookie = false) {
-  // ใช้ new URL('/ythcar/signin', request.nextUrl.origin) เพื่อไม่ให้ Next.js เติม basePath /ythcar นำหน้า
-  const signinUrl = new URL(EXTERNAL_SIGNIN_PATH, request.nextUrl.origin);
+function redirectToSignin(request: NextRequest, deleteCookie = false) {
+  const origin = getPublicOrigin(request);
+  const signinUrl = new URL(SIGNIN_FULL_PATH, origin);
 
   const internalPath = normalizePathname(request.nextUrl.pathname);
   const { search } = request.nextUrl;
@@ -166,14 +199,11 @@ export async function proxy(request: NextRequest) {
   // กรณีที่ 1: ยังไม่ได้ Login หรือ Session หมดอายุ
   // ==========================================================
   if (!authUser) {
-    // อนุญาตให้เข้าหน้า /ythcar/signin หรือ /ythcar/signup ได้ (ถ้าไม่มี token ค้าง)
     if (isAuthRoute && !token) {
       return NextResponse.next();
     }
 
-    // ถ้ายังไม่ Login แล้วพยายามเข้า /ythcar/dashboard หรือหน้าอื่นๆ หรือ Session หมดอายุ
-    // -> ส่งไป /ythcar/signin พร้อมล้าง Cookie เก่า
-    return redirectToExternalSignin(request, Boolean(token));
+    return redirectToSignin(request, Boolean(token));
   }
 
   // ==========================================================
@@ -229,7 +259,6 @@ export async function proxy(request: NextRequest) {
       return NextResponse.next();
     }
 
-    // ถ้า User ทั่วไปพยายามเข้า /ythcar/dashboard ให้ดีดกลับ /ythcar/calendar
     if (pathname === STAFF_HOME || pathname.startsWith(`${STAFF_HOME}/`)) {
       return redirectInternal(request, USER_HOME);
     }
@@ -237,7 +266,7 @@ export async function proxy(request: NextRequest) {
     return redirectInternal(request, '/unauthorized');
   }
 
-  return redirectToExternalSignin(request, true);
+  return redirectToSignin(request, true);
 }
 
 // ============================================================

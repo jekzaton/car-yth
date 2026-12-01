@@ -7,6 +7,7 @@ services:
         NEXT_PUBLIC_BASE_PATH: /ythcar
         NEXT_PUBLIC_API_URL: /ythcar
 
+    image: car-yth:latest
     container_name: car-yth
 
     ports:
@@ -17,12 +18,30 @@ services:
 
     environment:
       NODE_ENV: production
-      HOSTNAME: 0.0.0.0
       PORT: 3000
       TZ: Asia/Bangkok
+      # ระบุ APP_URL ใน .env หรือใส่ทับตรงนี้เพื่อให้ Redirect ของ Provider ID ใช้ Domain จริงเสมอ
+      # APP_URL: https://your-domain.go.th
 
     volumes:
-      # ใช้โฟลเดอร์ public/images/cars ของโปรเจกต์โดยตรง ไม่ต้องสร้าง uploads แยก
+      # เชื่อมโฟลเดอร์รูปรถและรูปโปรไฟล์กับ Host โดยตรง ข้อมูลไม่หายเวลา Rebuild
       - ./public/images/cars:/app/public/images/cars
+      - ./public/images/user:/app/public/images/user
+
+    # รัน node server.js โดยส่ง host ผ่าน CLI เพื่อไม่ให้กระทบตัวแปร HOSTNAME ในระบบ
+    command: ['node', 'server.js']
+
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/ythcar/signin').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
 
     restart: unless-stopped
