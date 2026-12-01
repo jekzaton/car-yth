@@ -36,7 +36,7 @@ export async function POST(req: Request) {
     // VALIDATE INPUT
     // =========================================================
 
-    if (cid.length !== 13 || !password) {
+    if (!cid || !password) {
       return NextResponse.json(
         {
           success: false,
@@ -182,8 +182,8 @@ export async function POST(req: Request) {
     const statusLevel = user.statusLevel ?? 'user';
 
     /*
-     * ค่า boolean จาก Drizzle ควรเป็น boolean อยู่แล้ว
-     * === true ทำให้ค่าที่เข้า JWT ชัดเจนว่าเป็น boolean
+- ค่า boolean จาก Drizzle ควรเป็น boolean อยู่แล้ว
+- === true ทำให้ค่าที่เข้า JWT ชัดเจนว่าเป็น boolean
      */
     const mustChangePassword = user.mustChangePassword === true;
 
@@ -197,6 +197,7 @@ export async function POST(req: Request) {
       statusLevel,
       mustChangePassword,
     });
+
     // =========================================================
     // RESPONSE
     // =========================================================
@@ -235,11 +236,18 @@ export async function POST(req: Request) {
     const isHttps =
       requestUrl.protocol === 'https:' || forwardedProto === 'https';
 
+    const isSecure =
+      process.env.COOKIE_SECURE === 'true'
+        ? true
+        : process.env.COOKIE_SECURE === 'false'
+          ? false
+          : isHttps;
+
     response.cookies.set({
       name: 'auth_token',
       value: token,
       httpOnly: true,
-      secure: isHttps,
+      secure: isSecure,
       sameSite: 'lax',
       path: '/',
       maxAge: 60 * 60 * 24,

@@ -11,20 +11,17 @@ interface AuthTokenPayload {
 }
 
 const BASE_PATH = '/ythcar';
-const SIGNIN_PATH = `${BASE_PATH}/signin`;
+// ปลายทางเมื่อยังไม่ Login หรือ Session หมดอายุ (ตามที่คุณระบุ)
+const EXTERNAL_SIGNIN_PATH = '/ythcar/signin';
+const LOCAL_SIGNIN_PATH = '/signin';
 
-const authRoutes = [`${BASE_PATH}/signin`, `${BASE_PATH}/signup`];
+const authRoutes = ['/signin', '/signup'];
+const CHANGE_PASSWORD_ROUTE = '/change-password';
 
-const CHANGE_PASSWORD_ROUTE = `${BASE_PATH}/change-password`;
+const userAllowedRoutes = ['/bookingCar', '/calendar', '/profile'];
 
-const userAllowedRoutes = [
-  `${BASE_PATH}/bookingCar`,
-  `${BASE_PATH}/calendar`,
-  `${BASE_PATH}/profile`,
-];
-
-const USER_HOME = `${BASE_PATH}/calendar`;
-const STAFF_HOME = `${BASE_PATH}/dashboard`;
+const USER_HOME = '/calendar';
+const STAFF_HOME = '/dashboard';
 
 const secret = process.env.JWT_SECRET;
 
@@ -35,7 +32,7 @@ if (!secret) {
 const secretKey = new TextEncoder().encode(secret);
 
 // ============================================================
-// VERIFY JWT
+// 1. VERIFY JWT
 // ============================================================
 
 async function getAuthPayload(
@@ -46,7 +43,8 @@ async function getAuthPayload(
   try {
     const { payload } = await jwtVerify(token, secretKey);
 
-    const userId = Number(payload.sub);
+    // รองรับทั้ง payload.userId และ payload.sub
+    const userId = Number(payload.userId ?? payload.sub);
     const cid = String(payload.cid ?? '');
     const statusLevel = String(payload.statusLevel ?? '');
 
@@ -75,8 +73,21 @@ async function getAuthPayload(
 }
 
 // ============================================================
-// ROUTE MATCH
+// 2. HELPERS
 // ============================================================
+
+/**
+ * ตัด /ythcar ด้านหน้าออกให้เป็น Path ภายในแอปเสมอ (เช่น /ythcar/dashboard -> /dashboard)
+ */
+function normalizePathname(rawPathname: string): string {
+  if (rawPathname === BASE_PATH || rawPathname === `${BASE_PATH}/`) {
+    return '/';
+  }
+  if (rawPathname.startsWith(`${BASE_PATH}/`)) {
+    return rawPathname.slice(BASE_PATH.length);
+  }
+  return rawPathname;
+}
 
 function matchesRoute(pathname: string, routes: string[]): boolean {
   return routes.some(
@@ -84,56 +95,61 @@ function matchesRoute(pathname: string, routes: string[]): boolean {
   );
 }
 
-// ============================================================
-// HOME BY ROLE
-// ============================================================
-
-function getHome(statusLevel: StatusLevel) {
+function getHomePath(statusLevel: StatusLevel): string {
   return statusLevel === 'user' ? USER_HOME : STAFF_HOME;
 }
 
-// ============================================================
-// REDIRECT SIGNIN
-// ============================================================
+/**
+ * สร้าง URL สำหรับ Redirect ภายในโปรเจกต์ (/ythcar/...)
+ */
+function redirectInternal(request: NextRequest, internalPath: string) {
+  const url = request.nextUrl.clone();
+  url.pathname = internalPath;
+  url.search = '';
+  return NextResponse.redirect(url);
+}
 
-function redirectToSignin(request: NextRequest, deleteCookie = false) {
-  const signinUrl = new URL(SIGNIN_PATH, request.url);
+/**
+ * ส่งไปหน้า /ythcar/signin พร้อมลบ Cookie เก่าที่หมดอายุ
+ */
+function redirectToExternalSignin(request: NextRequest, deleteCookie = false) {
+  // ใช้ new URL('/ythcar/signin', request.nextUrl.origin) เพื่อไม่ให้ Next.js เติม basePath /ythcar นำหน้า
+  const signinUrl = new URL(EXTERNAL_SIGNIN_PATH, request.nextUrl.origin);
 
-  const { pathname, search } = request.nextUrl;
+  const internalPath = normalizePathname(request.nextUrl.pathname);
+  const { search } = request.nextUrl;
 
-  if (pathname !== SIGNIN_PATH) {
-    signinUrl.searchParams.set('callbackUrl', `${pathname}${search}`);
+  if (!matchesRoute(internalPath, authRoutes)) {
+    signinUrl.searchParams.set(
+      'callbackUrl',
+      `${BASE_PATH}${internalPath}${search}`,
+    );
   }
 
   const response = NextResponse.redirect(signinUrl);
 
   if (deleteCookie) {
-    response.cookies.delete({
-      name: 'auth_token',
-      path: BASE_PATH,
-    });
+    response.cookies.delete({ name: 'auth_token', path: '/' });
+    response.cookies.delete({ name: 'auth_token', path: BASE_PATH });
   }
 
   return response;
 }
 
 // ============================================================
-// PROXY
+// 3. PROXY HANDLER
 // ============================================================
 
 export async function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const rawPathname = request.nextUrl.pathname;
+  const pathname = normalizePathname(rawPathname);
 
-  // ทำงานเฉพาะระบบ car-yth
-  if (pathname !== BASE_PATH && !pathname.startsWith(`${BASE_PATH}/`)) {
-    return NextResponse.next();
-  }
-
-  // อนุญาตไฟล์ Static และรูปภาพ
+  // ข้ามไฟล์ Static, รูปภาพ และ API Routes (ให้ API จัดการ 401 เอง)
   if (
-    pathname.startsWith(`${BASE_PATH}/images/`) ||
-    pathname.startsWith(`${BASE_PATH}/_next/`) ||
-    pathname === `${BASE_PATH}/favicon.ico`
+    pathname.startsWith('/api/') ||
+    pathname.startsWith('/images/') ||
+    pathname.startsWith('/_next/') ||
+    pathname === '/favicon.ico'
   ) {
     return NextResponse.next();
   }
@@ -142,116 +158,92 @@ export async function proxy(request: NextRequest) {
   const authUser = await getAuthPayload(token);
 
   const isAuthRoute = matchesRoute(pathname, authRoutes);
-
   const isChangePasswordRoute =
     pathname === CHANGE_PASSWORD_ROUTE ||
     pathname.startsWith(`${CHANGE_PASSWORD_ROUTE}/`);
 
   // ==========================================================
-  // 1. ไม่มี SESSION หรือ SESSION หมดอายุ
+  // กรณีที่ 1: ยังไม่ได้ Login หรือ Session หมดอายุ
   // ==========================================================
-
   if (!authUser) {
-    // ลบ Cookie เก่าที่หมดอายุหรือไม่ถูกต้อง
-    if (token) {
-      return redirectToSignin(request, true);
-    }
-
-    // ไม่มี Session แต่เข้า Signin / Signup ได้
-    if (isAuthRoute) {
+    // อนุญาตให้เข้าหน้า /ythcar/signin หรือ /ythcar/signup ได้ (ถ้าไม่มี token ค้าง)
+    if (isAuthRoute && !token) {
       return NextResponse.next();
     }
 
-    // ทุกหน้าอื่นต้อง Login ก่อน
-    return redirectToSignin(request);
+    // ถ้ายังไม่ Login แล้วพยายามเข้า /ythcar/dashboard หรือหน้าอื่นๆ หรือ Session หมดอายุ
+    // -> ส่งไป /ythcar/signin พร้อมล้าง Cookie เก่า
+    return redirectToExternalSignin(request, Boolean(token));
   }
 
   // ==========================================================
-  // 2. มี SESSION แล้ว ห้ามเข้า SIGNIN / SIGNUP
+  // กรณีที่ 2: Login แล้ว ห้ามเข้าหน้า /ythcar/signin หรือ /ythcar/signup
   // ==========================================================
-
   if (isAuthRoute) {
-    return NextResponse.redirect(
-      new URL(getHome(authUser.statusLevel), request.url),
-    );
+    return redirectInternal(request, getHomePath(authUser.statusLevel));
   }
 
   // ==========================================================
-  // 3. บังคับเปลี่ยน PASSWORD
+  // กรณีที่ 3: บังคับเปลี่ยนรหัสผ่าน
   // ==========================================================
-
   if (authUser.mustChangePassword) {
     if (isChangePasswordRoute) {
       return NextResponse.next();
     }
-
-    return NextResponse.redirect(new URL(CHANGE_PASSWORD_ROUTE, request.url));
+    return redirectInternal(request, CHANGE_PASSWORD_ROUTE);
   }
 
   // ==========================================================
-  // 4. เปลี่ยน PASSWORD แล้ว
+  // กรณีที่ 4: เปลี่ยนรหัสผ่านแล้ว ห้ามกลับเข้าหน้าเปลี่ยนรหัสผ่าน
   // ==========================================================
-
   if (isChangePasswordRoute) {
-    return NextResponse.redirect(
-      new URL(getHome(authUser.statusLevel), request.url),
-    );
+    return redirectInternal(request, getHomePath(authUser.statusLevel));
   }
 
   // ==========================================================
-  // 5. UNAUTHORIZED
+  // กรณีที่ 5: หน้า Unauthorized
   // ==========================================================
-
-  if (pathname === `${BASE_PATH}/unauthorized`) {
+  if (pathname === '/unauthorized') {
     return NextResponse.next();
   }
 
   // ==========================================================
-  // 6. ROOT
+  // กรณีที่ 6: หน้าแรก (/ythcar หรือ /ythcar/)
   // ==========================================================
-
-  if (pathname === BASE_PATH || pathname === `${BASE_PATH}/`) {
-    return NextResponse.redirect(
-      new URL(getHome(authUser.statusLevel), request.url),
-    );
+  if (pathname === '/') {
+    return redirectInternal(request, getHomePath(authUser.statusLevel));
   }
 
   // ==========================================================
-  // 7. ADMIN / MEMBER
+  // กรณีที่ 7: สิทธิ์ ADMIN / MEMBER เข้าได้ทุกหน้า
   // ==========================================================
-
   if (authUser.statusLevel === 'admin' || authUser.statusLevel === 'member') {
     return NextResponse.next();
   }
 
   // ==========================================================
-  // 8. USER
+  // กรณีที่ 8: สิทธิ์ USER ทั่วไป
   // ==========================================================
-
   if (authUser.statusLevel === 'user') {
     if (matchesRoute(pathname, userAllowedRoutes)) {
       return NextResponse.next();
     }
 
-    if (pathname === STAFF_HOME) {
-      return NextResponse.redirect(new URL(USER_HOME, request.url));
+    // ถ้า User ทั่วไปพยายามเข้า /ythcar/dashboard ให้ดีดกลับ /ythcar/calendar
+    if (pathname === STAFF_HOME || pathname.startsWith(`${STAFF_HOME}/`)) {
+      return redirectInternal(request, USER_HOME);
     }
 
-    return NextResponse.redirect(
-      new URL(`${BASE_PATH}/unauthorized`, request.url),
-    );
+    return redirectInternal(request, '/unauthorized');
   }
 
-  return redirectToSignin(request, true);
+  return redirectToExternalSignin(request, true);
 }
 
 // ============================================================
-// MATCHER
+// MATCHER (รองรับทั้งแบบมี basePath และไม่มี basePath)
 // ============================================================
 
 export const config = {
-  matcher: [
-    '/ythcar',
-    '/ythcar/((?!_next/static|_next/image|favicon.ico|images/).*)',
-  ],
+  matcher: ['/((?!api/|_next/static|_next/image|favicon.ico|images/).*)'],
 };
