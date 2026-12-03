@@ -1,11 +1,28 @@
 'use client';
 
 import axios from 'axios';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Eye, EyeOff, Loader2, Save, UserRound } from 'lucide-react';
+import {
+  ArrowLeft,
+  BadgeCheck,
+  Briefcase,
+  Building2,
+  CreditCard,
+  Database,
+  Eye,
+  EyeOff,
+  KeyRound,
+  LoaderCircle,
+  Phone,
+  ReceiptText,
+  Save,
+  ShieldCheck,
+  Sparkles,
+  UserRound,
+} from 'lucide-react';
 import { toast } from 'react-toastify';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 
@@ -31,35 +48,27 @@ type SystemItem = {
 
 const editUserSchema = z.object({
   cid: z.string().regex(/^\d{13}$/, 'เลขบัตรประชาชนต้องมี 13 หลัก'),
-
   prefix: z.string().min(1, 'กรุณาเลือกคำนำหน้าชื่อ'),
-
   first_name: z
     .string()
     .trim()
     .min(1, 'กรุณากรอกชื่อ')
     .max(255, 'ชื่อต้องไม่เกิน 255 ตัวอักษร'),
-
   last_name: z
     .string()
     .trim()
     .min(1, 'กรุณากรอกนามสกุล')
     .max(255, 'นามสกุลต้องไม่เกิน 255 ตัวอักษร'),
-
   phone: z.string().regex(/^\d{10}$/, 'เบอร์โทรศัพท์ต้องมี 10 หลัก'),
-
-  // หน้าแก้ไขไม่บังคับเปลี่ยนรหัสผ่าน
   password: z
     .string()
     .refine(
       (value) => value === '' || value.length >= 6,
       'รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร',
     ),
-
   dep_id: z.string().min(1, 'กรุณาเลือกหน่วยงาน'),
   ps_id: z.string().min(1, 'กรุณาเลือกตำแหน่ง'),
   system_id: z.string().min(1, 'กรุณาเลือกระบบ'),
-
   status: z.enum(['active', 'inactive']),
   status_level: z.enum(['user', 'member', 'admin']),
 });
@@ -88,12 +97,35 @@ const formatPhone = (value: string) => {
   const numbers = value.replace(/\D/g, '').slice(0, 10);
 
   if (numbers.length <= 3) return numbers;
-
   if (numbers.length <= 6) {
     return `${numbers.slice(0, 3)}-${numbers.slice(3)}`;
   }
 
   return `${numbers.slice(0, 3)}-${numbers.slice(3, 6)}-${numbers.slice(6)}`;
+};
+
+const ROLE_META: Record<
+  'user' | 'member' | 'admin',
+  { label: string; desc: string; badgeClass: string }
+> = {
+  user: {
+    label: 'User (ผู้ใช้งานทั่วไป)',
+    desc: 'ใช้งานระบบขับรถและดูข้อมูลของตนเอง',
+    badgeClass:
+      'border-slate-400/30 bg-slate-500/10 text-slate-700 dark:text-slate-200',
+  },
+  member: {
+    label: 'Member (เจ้าหน้าที่)',
+    desc: 'บันทึกการเดินรถและปฏิบัติงานประจำวัน',
+    badgeClass:
+      'border-blue-500/30 bg-blue-500/15 text-blue-700 dark:text-blue-200',
+  },
+  admin: {
+    label: 'Admin (ผู้ดูแลระบบ)',
+    desc: 'จัดการข้อมูลคนขับรถและตั้งค่าในระบบ',
+    badgeClass:
+      'border-violet-500/30 bg-violet-500/15 text-violet-700 dark:text-violet-200',
+  },
 };
 
 export default function EditUserCar({ userId }: EditUserProps) {
@@ -111,7 +143,7 @@ export default function EditUserCar({ userId }: EditUserProps) {
     control,
     reset,
     handleSubmit,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, isDirty },
   } = useForm<EditUserForm>({
     resolver: zodResolver(editUserSchema),
     mode: 'onTouched',
@@ -130,6 +162,49 @@ export default function EditUserCar({ userId }: EditUserProps) {
     },
   });
 
+  const watched = useWatch({ control });
+
+  const fullNameSummary = useMemo(() => {
+    const name = [
+      watched.prefix,
+      watched.first_name?.trim(),
+      watched.last_name?.trim(),
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return name || 'ชื่อ-นามสกุลพนักงานขับรถ';
+  }, [watched.prefix, watched.first_name, watched.last_name]);
+
+  const avatarInitials = useMemo(() => {
+    const f = watched.first_name?.trim().charAt(0) ?? '';
+    const l = watched.last_name?.trim().charAt(0) ?? '';
+    return f || l ? `${f}${l}` : 'D';
+  }, [watched.first_name, watched.last_name]);
+
+  const selectedDepartmentName = useMemo(() => {
+    if (!watched.dep_id) return 'ยังไม่เลือกหน่วยงาน';
+    return (
+      departments.find((d) => String(d.depId) === String(watched.dep_id))
+        ?.depName ?? 'ยังไม่เลือกหน่วยงาน'
+    );
+  }, [departments, watched.dep_id]);
+
+  const selectedPositionName = useMemo(() => {
+    if (!watched.ps_id) return 'ยังไม่เลือกตำแหน่ง';
+    return (
+      positions.find((p) => String(p.psId) === String(watched.ps_id))?.psName ??
+      'ยังไม่เลือกตำแหน่ง'
+    );
+  }, [positions, watched.ps_id]);
+
+  const selectedSystemName = useMemo(() => {
+    if (!watched.system_id) return 'ยังไม่เลือกระบบ';
+    return (
+      systems.find((s) => String(s.systemId) === String(watched.system_id))
+        ?.systemName ?? 'ยังไม่เลือกระบบ'
+    );
+  }, [systems, watched.system_id]);
+
   useEffect(() => {
     const loadData = async () => {
       try {
@@ -145,15 +220,12 @@ export default function EditUserCar({ userId }: EditUserProps) {
             params: { id: userId },
             withCredentials: true,
           }),
-
           api.get('/api/departments', {
             withCredentials: true,
           }),
-
           api.get('/api/positions', {
             withCredentials: true,
           }),
-
           api.get('/api/systems', {
             withCredentials: true,
           }),
@@ -163,7 +235,7 @@ export default function EditUserCar({ userId }: EditUserProps) {
 
         if (!user) {
           toast.error('ไม่พบข้อมูลผู้ใช้งาน');
-          router.push('/users');
+          router.push('/users/user-car');
           return;
         }
 
@@ -174,13 +246,10 @@ export default function EditUserCar({ userId }: EditUserProps) {
           last_name: String(user.lastName ?? user.last_name ?? ''),
           phone: String(user.phone ?? '').replace(/\D/g, ''),
           password: '',
-
           dep_id: String(user.depId ?? user.dep_id ?? ''),
           ps_id: String(user.psId ?? user.ps_id ?? ''),
           system_id: String(user.systemId ?? user.system_id ?? ''),
-
           status: user.status === 'inactive' ? 'inactive' : 'active',
-
           status_level:
             user.statusLevel === 'admin'
               ? 'admin'
@@ -192,11 +261,9 @@ export default function EditUserCar({ userId }: EditUserProps) {
         const departmentData = Array.isArray(departmentResponse.data?.data)
           ? departmentResponse.data.data
           : [];
-
         const positionData = Array.isArray(positionResponse.data?.data)
           ? positionResponse.data.data
           : [];
-
         const systemData = Array.isArray(systemResponse.data?.data)
           ? systemResponse.data.data
           : [];
@@ -242,7 +309,7 @@ export default function EditUserCar({ userId }: EditUserProps) {
             toast.error(
               error.response?.data?.message || 'ไม่พบข้อมูลผู้ใช้งาน',
             );
-            router.push('/users');
+            router.push('/users/user-car');
             return;
           }
 
@@ -259,11 +326,11 @@ export default function EditUserCar({ userId }: EditUserProps) {
 
     if (!Number.isInteger(userId) || userId <= 0) {
       toast.error('รหัสผู้ใช้งานไม่ถูกต้อง');
-      router.push('/users');
+      router.push('/users/user-car');
       return;
     }
 
-    loadData();
+    void loadData();
   }, [reset, router, userId]);
 
   const onSubmit = async (data: EditUserForm) => {
@@ -280,7 +347,6 @@ export default function EditUserCar({ userId }: EditUserProps) {
         system_id: Number(data.system_id),
         status: data.status,
         status_level: data.status_level,
-
         ...(data.password.trim()
           ? {
               password: data.password,
@@ -313,10 +379,10 @@ export default function EditUserCar({ userId }: EditUserProps) {
 
   if (loading) {
     return (
-      <div className="flex min-h-80 items-center justify-center">
+      <div className="mx-auto flex min-h-80 max-w-[1600px] items-center justify-center">
         <div className="text-center">
-          <Loader2 className="mx-auto h-8 w-8 animate-spin text-blue-600" />
-          <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">
+          <LoaderCircle className="mx-auto h-8 w-8 animate-spin text-blue-600" />
+          <p className="text-muted-foreground mt-3 text-sm font-medium">
             กำลังโหลดข้อมูลผู้ใช้งาน...
           </p>
         </div>
@@ -324,150 +390,206 @@ export default function EditUserCar({ userId }: EditUserProps) {
     );
   }
 
+  const roleInfo = ROLE_META[watched.status_level ?? 'user'] ?? ROLE_META.user;
+  const isAccountActive = (watched.status ?? 'active') === 'active';
+  const willChangePassword = Boolean(
+    watched.password && watched.password.length >= 6,
+  );
+
   return (
-    <div className="mx-auto max-w-5xl">
-      <button
-        type="button"
-        onClick={() => router.push('/users')}
-        className="mb-5 inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-600 shadow-sm transition hover:border-blue-200 hover:text-blue-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        กลับหน้าผู้ใช้งาน
-      </button>
+    <div className="relative mx-auto w-full max-w-[1600px] space-y-5">
+      {/* SUBTLE AMBIENT BACKDROP */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-16 -z-10 mx-auto h-80 max-w-6xl rounded-full bg-gradient-to-r from-blue-500/[0.05] via-indigo-500/[0.05] to-violet-500/[0.05] blur-3xl"
+      />
 
-      <div className="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
-        <div className="bg-linear-to-r relative overflow-hidden from-blue-600 via-indigo-600 to-purple-600 px-6 py-8 text-white md:px-10">
-          <div className="absolute -right-16 -top-16 h-48 w-48 rounded-full bg-white/10" />
+      {/* TOP HERO BANNER CARD */}
+      <section className="border-border/80 bg-card relative overflow-hidden rounded-3xl border shadow-sm">
+        <div
+          aria-hidden="true"
+          className="h-1.5 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600"
+        />
 
-          <div className="relative flex items-center gap-4">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15 backdrop-blur">
-              <UserRound className="h-8 w-8" />
+        <div
+          aria-hidden="true"
+          className="bg-blue-500/12 pointer-events-none absolute -right-20 -top-20 h-56 w-56 rounded-full blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 left-1/3 h-48 w-48 rounded-full bg-violet-500/10 blur-3xl"
+        />
+
+        <div className="relative flex flex-col gap-4 bg-gradient-to-r from-blue-500/[0.06] via-indigo-500/[0.03] to-violet-500/[0.05] p-5 sm:flex-row sm:items-center sm:justify-between sm:px-7 sm:py-6">
+          <div className="flex items-center gap-4">
+            <div className="h-13 w-13 flex shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 text-white shadow-lg shadow-blue-600/25 ring-1 ring-inset ring-white/30 sm:h-14 sm:w-14">
+              <UserRound className="h-6 w-6 sm:h-7 sm:w-7" aria-hidden="true" />
             </div>
 
             <div>
-              <p className="text-sm text-blue-100">User Management</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-900 bg-clip-text text-xl font-extrabold tracking-tight text-transparent sm:text-2xl dark:from-white dark:via-blue-100 dark:to-indigo-200">
+                  แก้ไขข้อมูลผู้ขับรถ
+                </h1>
 
-              <h1 className="mt-1 text-2xl font-bold">แก้ไขข้อมูลผู้ใช้งาน</h1>
+                <span className="inline-flex items-center gap-1 rounded-full border border-blue-500/25 bg-blue-500/10 px-2.5 py-0.5 text-[11px] font-bold text-blue-800 dark:text-blue-200">
+                  <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  รหัส #{userId}
+                </span>
+              </div>
 
-              <p className="mt-1 text-sm text-blue-100">
-                แก้ไขข้อมูลส่วนตัว หน่วยงาน ตำแหน่ง ระบบ และสิทธิ์
+              <p className="text-muted-foreground mt-1 text-xs sm:text-sm">
+                อัปเดตข้อมูลส่วนตัว สังกัดหน่วยงาน ตำแหน่ง ระบบที่ดูแล
+                และระดับสิทธิ์
               </p>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => router.push('/users/user-car')}
+            className="border-border bg-background text-foreground shadow-2xs group inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-all hover:-translate-x-0.5 hover:border-blue-500/40 hover:bg-blue-500/10 hover:text-blue-700 sm:text-sm dark:hover:text-blue-300"
+          >
+            <ArrowLeft
+              className="h-4 w-4 text-blue-600 transition-transform group-hover:-translate-x-0.5 dark:text-blue-400"
+              aria-hidden="true"
+            />
+            <span>กลับหน้ารายชื่อคนขับรถ</span>
+          </button>
         </div>
+      </section>
 
-        <form
-          onSubmit={handleSubmit(onSubmit)}
-          noValidate
-          className="p-6 md:p-10"
-        >
-          <div className="grid grid-cols-1 gap-x-6 gap-y-7 lg:grid-cols-12">
-            {/* CID */}
-            <div className="lg:col-span-6">
-              <FormField label="เลขบัตรประชาชน">
-                <Controller
-                  name="cid"
-                  control={control}
-                  render={({ field }) => (
-                    <Input
-                      name={field.name}
-                      value={formatCid(field.value)}
-                      disabled
-                      placeholder="x-xxxx-xxxxx-xx-x"
-                      error={Boolean(errors.cid)}
-                      hint={errors.cid?.message}
-                    />
-                  )}
-                />
-              </FormField>
-            </div>
+      {/* ASYMMETRIC BENTO GRID: LEFT FORM (8 COLS) + RIGHT STICKY PREVIEW (4 COLS) */}
+      <form
+        onSubmit={handleSubmit(onSubmit)}
+        noValidate
+        className="grid grid-cols-1 gap-6 xl:grid-cols-12 xl:items-start"
+      >
+        {/* LEFT FORM SECTIONS */}
+        <div className="space-y-6 xl:col-span-8">
+          {/* SECTION 1: PERSONAL INFO */}
+          <FormSection
+            step="01"
+            icon={<UserRound className="h-4 w-4" aria-hidden="true" />}
+            title="ข้อมูลส่วนตัวและการติดต่อ"
+            description="เลขบัตรประชาชนไม่สามารถแก้ไขได้ สามารถอัปเดตเบอร์โทรศัพท์และชื่อ-นามสกุล"
+          >
+            <div className="grid grid-cols-1 gap-x-5 gap-y-5 md:grid-cols-12">
+              <div className="md:col-span-6">
+                <FormField label="เลขบัตรประชาชน (CID)">
+                  <Controller
+                    name="cid"
+                    control={control}
+                    render={({ field }) => (
+                      <Input
+                        name={field.name}
+                        value={formatCid(field.value)}
+                        disabled
+                        placeholder="x-xxxx-xxxxx-xx-x"
+                        className="tabular-nums"
+                        error={Boolean(errors.cid)}
+                        hint={errors.cid?.message}
+                      />
+                    )}
+                  />
+                </FormField>
+              </div>
 
-            {/* PHONE */}
-            <div className="lg:col-span-6">
-              <FormField label="เบอร์โทรศัพท์">
-                <Controller
-                  name="phone"
-                  control={control}
-                  render={({ field }) => (
-                    <Input
-                      name={field.name}
-                      value={formatPhone(field.value)}
-                      onChange={(event) =>
-                        field.onChange(
-                          event.target.value.replace(/\D/g, '').slice(0, 10),
-                        )
-                      }
-                      onBlur={field.onBlur}
-                      inputMode="numeric"
-                      autoComplete="tel"
-                      placeholder="080-000-0000"
-                      error={Boolean(errors.phone)}
-                      hint={errors.phone?.message}
-                    />
-                  )}
-                />
-              </FormField>
-            </div>
+              <div className="md:col-span-6">
+                <FormField label="เบอร์โทรศัพท์" required>
+                  <Controller
+                    name="phone"
+                    control={control}
+                    render={({ field }) => (
+                      <Input
+                        name={field.name}
+                        value={formatPhone(field.value)}
+                        onChange={(event) =>
+                          field.onChange(
+                            event.target.value.replace(/\D/g, '').slice(0, 10),
+                          )
+                        }
+                        onBlur={field.onBlur}
+                        inputMode="numeric"
+                        autoComplete="tel"
+                        placeholder="080-000-0000"
+                        className="tabular-nums"
+                        error={Boolean(errors.phone)}
+                        hint={errors.phone?.message}
+                      />
+                    )}
+                  />
+                </FormField>
+              </div>
 
-            {/* PREFIX */}
-            <div className="lg:col-span-2">
-              <FormField label="คำนำหน้า" error={errors.prefix?.message}>
-                <select
-                  {...register('prefix')}
-                  className={getSelectClass(Boolean(errors.prefix))}
+              <div className="sm:col-span-4 md:col-span-3">
+                <FormField
+                  label="คำนำหน้าชื่อ"
+                  required
+                  error={errors.prefix?.message}
                 >
-                  <option value="">เลือก</option>
-                  <option value="นาย">นาย</option>
-                  <option value="นาง">นาง</option>
-                  <option value="นางสาว">นางสาว</option>
-                </select>
-              </FormField>
-            </div>
+                  <select
+                    {...register('prefix')}
+                    className={getSelectClass(Boolean(errors.prefix))}
+                  >
+                    <option value="">เลือกคำนำหน้า</option>
+                    <option value="นาย">นาย</option>
+                    <option value="นาง">นาง</option>
+                    <option value="นางสาว">นางสาว</option>
+                  </select>
+                </FormField>
+              </div>
 
-            {/* FIRST NAME */}
-            <div className="lg:col-span-4">
-              <FormField label="ชื่อ">
-                <Controller
-                  name="first_name"
-                  control={control}
-                  render={({ field }) => (
-                    <Input
-                      name={field.name}
-                      value={field.value}
-                      onChange={field.onChange}
-                      onBlur={field.onBlur}
-                      placeholder="ชื่อ"
-                      error={Boolean(errors.first_name)}
-                      hint={errors.first_name?.message}
-                    />
-                  )}
-                />
-              </FormField>
-            </div>
+              <div className="sm:col-span-8 md:col-span-4">
+                <FormField label="ชื่อจริง" required>
+                  <Controller
+                    name="first_name"
+                    control={control}
+                    render={({ field }) => (
+                      <Input
+                        name={field.name}
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        placeholder="ระบุชื่อ"
+                        error={Boolean(errors.first_name)}
+                        hint={errors.first_name?.message}
+                      />
+                    )}
+                  />
+                </FormField>
+              </div>
 
-            {/* LAST NAME */}
-            <div className="lg:col-span-6">
-              <FormField label="นามสกุล">
-                <Controller
-                  name="last_name"
-                  control={control}
-                  render={({ field }) => (
-                    <Input
-                      name={field.name}
-                      value={field.value}
-                      onChange={field.onChange}
-                      onBlur={field.onBlur}
-                      placeholder="นามสกุล"
-                      error={Boolean(errors.last_name)}
-                      hint={errors.last_name?.message}
-                    />
-                  )}
-                />
-              </FormField>
+              <div className="md:col-span-5">
+                <FormField label="นามสกุล" required>
+                  <Controller
+                    name="last_name"
+                    control={control}
+                    render={({ field }) => (
+                      <Input
+                        name={field.name}
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        placeholder="ระบุนามสกุล"
+                        error={Boolean(errors.last_name)}
+                        hint={errors.last_name?.message}
+                      />
+                    )}
+                  />
+                </FormField>
+              </div>
             </div>
+          </FormSection>
 
-            {/* PASSWORD */}
-            <div className="lg:col-span-12">
+          {/* SECTION 2: PASSWORD */}
+          <FormSection
+            step="02"
+            icon={<KeyRound className="h-4 w-4" aria-hidden="true" />}
+            title="เปลี่ยนรหัสผ่านใหม่ (ไม่บังคับ)"
+            description="เว้นว่างไว้หากไม่ต้องการเปลี่ยนรหัสผ่านเดิม หรือกรอกอย่างน้อย 6 ตัวอักษร"
+          >
+            <div className="relative">
               <FormField label="รหัสผ่านใหม่">
                 <div className="relative">
                   <Controller
@@ -481,7 +603,7 @@ export default function EditUserCar({ userId }: EditUserProps) {
                         onChange={field.onChange}
                         onBlur={field.onBlur}
                         autoComplete="new-password"
-                        className="pr-12"
+                        className="pr-11"
                         placeholder="เว้นว่างหากไม่ต้องการเปลี่ยนรหัสผ่าน"
                         error={Boolean(errors.password)}
                         hint={errors.password?.message}
@@ -492,215 +614,441 @@ export default function EditUserCar({ userId }: EditUserProps) {
                   <button
                     type="button"
                     onClick={() => setShowPassword((previous) => !previous)}
-                    className="top-5.5 absolute right-3 -translate-y-1/2 text-gray-400 transition hover:text-gray-600 dark:hover:text-gray-200"
+                    className="text-muted-foreground hover:text-foreground absolute right-3 top-[22px] -translate-y-1/2 rounded-lg p-1 transition"
                     aria-label={showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
                   >
                     {showPassword ? (
-                      <EyeOff className="h-5 w-5" />
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
                     ) : (
-                      <Eye className="h-5 w-5" />
+                      <Eye className="h-4 w-4" aria-hidden="true" />
                     )}
                   </button>
                 </div>
               </FormField>
             </div>
+          </FormSection>
 
-            {/* DEPARTMENT */}
-            <div className="lg:col-span-6">
-              <FormField label="หน่วยงาน" error={errors.dep_id?.message}>
-                <Controller
-                  name="dep_id"
-                  control={control}
-                  render={({ field }) => (
-                    <SearchSelect
-                      value={field.value}
-                      placeholder="ค้นหาและเลือกหน่วยงาน"
-                      options={departments.map((department) => ({
-                        value: department.depId,
-                        label: department.depName,
-                      }))}
-                      onChange={field.onChange}
-                    />
-                  )}
-                />
-              </FormField>
-            </div>
-
-            {/* POSITION */}
-            <div className="lg:col-span-6">
-              <FormField label="ตำแหน่ง" error={errors.ps_id?.message}>
-                <Controller
-                  name="ps_id"
-                  control={control}
-                  render={({ field }) => (
-                    <SearchSelect
-                      value={field.value}
-                      placeholder="ค้นหาและเลือกตำแหน่ง"
-                      options={positions.map((position) => ({
-                        value: position.psId,
-                        label: position.psName,
-                      }))}
-                      onChange={field.onChange}
-                    />
-                  )}
-                />
-              </FormField>
-            </div>
-
-            {/* SYSTEM */}
-            <div className="lg:col-span-4">
-              <FormField label="ระบบ" error={errors.system_id?.message}>
-                <Controller
-                  name="system_id"
-                  control={control}
-                  render={({ field }) => (
-                    <SearchSelect
-                      value={field.value}
-                      placeholder="ค้นหาและเลือกระบบ"
-                      options={systems.map((system) => ({
-                        value: system.systemId,
-                        label: system.systemName,
-                      }))}
-                      onChange={field.onChange}
-                    />
-                  )}
-                />
-              </FormField>
-            </div>
-
-            {/* ROLE */}
-            <div className="lg:col-span-4">
-              <FormField label="สิทธิ์การใช้งาน">
-                <select
-                  {...register('status_level')}
-                  className={getSelectClass(false)}
+          {/* SECTION 3: DEPARTMENT, POSITION, SYSTEM & STATUS */}
+          <FormSection
+            step="03"
+            icon={<Building2 className="h-4 w-4" aria-hidden="true" />}
+            title="สังกัดหน่วยงาน ตำแหน่ง ระบบ และสิทธิ์"
+            description="เลือกหน่วยงาน ตำแหน่ง ระบบที่ดูแล และสถานะบัญชีผู้ใช้งาน"
+          >
+            <div className="grid grid-cols-1 gap-x-5 gap-y-5 md:grid-cols-12">
+              <div className="md:col-span-6">
+                <FormField
+                  label="หน่วยงาน"
+                  required
+                  error={errors.dep_id?.message}
                 >
-                  <option value="user">User</option>
-                  <option value="member">Member</option>
-                  <option value="admin">Admin</option>
-                </select>
-              </FormField>
-            </div>
+                  <Controller
+                    name="dep_id"
+                    control={control}
+                    render={({ field }) => (
+                      <SearchSelect
+                        value={field.value}
+                        placeholder="ค้นหาและเลือกหน่วยงาน"
+                        options={departments.map((department) => ({
+                          value: department.depId,
+                          label: department.depName,
+                        }))}
+                        onChange={field.onChange}
+                      />
+                    )}
+                  />
+                </FormField>
+              </div>
 
-            {/* STATUS */}
-            <div className="lg:col-span-4">
-              <FormField label="สถานะบัญชี">
-                <Controller
-                  name="status"
-                  control={control}
-                  render={({ field }) => {
-                    const isActive = field.value === 'active';
+              <div className="md:col-span-6">
+                <FormField
+                  label="ตำแหน่ง"
+                  required
+                  error={errors.ps_id?.message}
+                >
+                  <Controller
+                    name="ps_id"
+                    control={control}
+                    render={({ field }) => (
+                      <SearchSelect
+                        value={field.value}
+                        placeholder="ค้นหาและเลือกตำแหน่ง"
+                        options={positions.map((position) => ({
+                          value: position.psId,
+                          label: position.psName,
+                        }))}
+                        onChange={field.onChange}
+                      />
+                    )}
+                  />
+                </FormField>
+              </div>
 
-                    return (
-                      <div className="shadow-theme-xs flex min-h-11 items-center justify-between gap-3 rounded-lg border border-gray-300 bg-gray-50 px-4 py-2 dark:border-gray-700 dark:bg-gray-800">
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={isActive}
-                          onClick={() =>
-                            field.onChange(isActive ? 'inactive' : 'active')
-                          }
-                          className="flex min-w-0 items-center gap-3 text-left"
-                        >
-                          <span
-                            className={`relative inline-flex h-7 w-14 shrink-0 rounded-full transition-colors duration-200 ${
-                              isActive
-                                ? 'bg-green-500'
-                                : 'bg-gray-400 dark:bg-gray-600'
-                            }`}
+              <div className="md:col-span-4">
+                <FormField
+                  label="ระบบที่ดูแล"
+                  required
+                  error={errors.system_id?.message}
+                >
+                  <Controller
+                    name="system_id"
+                    control={control}
+                    render={({ field }) => (
+                      <SearchSelect
+                        value={field.value}
+                        placeholder="ค้นหาและเลือกระบบ"
+                        options={systems.map((system) => ({
+                          value: system.systemId,
+                          label: system.systemName,
+                        }))}
+                        onChange={field.onChange}
+                      />
+                    )}
+                  />
+                </FormField>
+              </div>
+
+              <div className="md:col-span-4">
+                <FormField label="สิทธิ์การใช้งาน" required>
+                  <select
+                    {...register('status_level')}
+                    className={getSelectClass(false)}
+                  >
+                    <option value="user">User (ผู้ใช้งานทั่วไป)</option>
+                    <option value="member">Member (เจ้าหน้าที่)</option>
+                    <option value="admin">Admin (ผู้ดูแลระบบ)</option>
+                  </select>
+                </FormField>
+              </div>
+
+              <div className="md:col-span-4">
+                <FormField label="สถานะบัญชี">
+                  <Controller
+                    name="status"
+                    control={control}
+                    render={({ field }) => {
+                      const isActive = field.value === 'active';
+
+                      return (
+                        <div className="border-border bg-background shadow-2xs flex h-11 items-center justify-between gap-3 rounded-xl border px-3.5">
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={isActive}
+                            onClick={() =>
+                              field.onChange(isActive ? 'inactive' : 'active')
+                            }
+                            className="flex min-w-0 items-center gap-2.5 text-left"
                           >
                             <span
-                              className={`absolute left-1 top-1 h-5 w-5 rounded-full bg-white shadow-md transition-transform duration-200 ${
-                                isActive ? 'translate-x-7' : 'translate-x-0'
+                              className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors duration-200 ${
+                                isActive
+                                  ? 'shadow-2xs bg-gradient-to-r from-emerald-500 to-teal-500'
+                                  : 'bg-slate-300 dark:bg-slate-700'
                               }`}
-                            />
-                          </span>
+                            >
+                              <span
+                                className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                                  isActive
+                                    ? 'translate-x-5.5'
+                                    : 'translate-x-0.5'
+                                }`}
+                              />
+                            </span>
 
-                          <span className="truncate text-sm font-semibold text-gray-800 dark:text-white">
-                            {isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}
-                          </span>
-                        </button>
+                            <span className="text-foreground truncate text-xs font-bold">
+                              {isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}
+                            </span>
+                          </button>
 
-                        <span
-                          className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${
-                            isActive
-                              ? 'bg-green-100 text-green-700 dark:bg-green-500/10 dark:text-green-300'
-                              : 'bg-red-100 text-red-600 dark:bg-red-500/10 dark:text-red-300'
-                          }`}
-                        >
-                          {isActive ? 'Active' : 'Inactive'}
-                        </span>
-                      </div>
-                    );
-                  }}
+                          <span
+                            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                              isActive
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                            }`}
+                          >
+                            {isActive ? 'Active' : 'Inactive'}
+                          </span>
+                        </div>
+                      );
+                    }}
+                  />
+                </FormField>
+              </div>
+            </div>
+          </FormSection>
+        </div>
+
+        {/* RIGHT STICKY PREVIEW + SAVE */}
+        <aside className="space-y-5 xl:sticky xl:top-24 xl:col-span-4">
+          <div className="border-border/80 bg-card overflow-hidden rounded-3xl border shadow-sm">
+            <div className="relative h-20 bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 px-5 pt-4">
+              <div className="flex items-center justify-between text-white">
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold ring-1 ring-inset ring-white/25">
+                  <BadgeCheck className="h-3 w-3" aria-hidden="true" />
+                  ตัวอย่างข้อมูลหลังแก้ไข
+                </span>
+
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                    isAccountActive
+                      ? 'bg-emerald-400/25 text-emerald-50 ring-1 ring-inset ring-emerald-300/40'
+                      : 'bg-rose-400/25 text-rose-50 ring-1 ring-inset ring-rose-300/40'
+                  }`}
+                >
+                  {isAccountActive ? '● Active' : '● Inactive'}
+                </span>
+              </div>
+            </div>
+
+            <div className="px-5 pb-5">
+              <div className="-mt-9 mb-3 flex items-end justify-between gap-3">
+                <div className="ring-card flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 text-lg font-extrabold text-white shadow-lg ring-4">
+                  {avatarInitials}
+                </div>
+
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold ${roleInfo.badgeClass}`}
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  {watched.status_level?.toUpperCase() ?? 'USER'}
+                </span>
+              </div>
+
+              <h3 className="text-foreground truncate text-base font-extrabold">
+                {fullNameSummary}
+              </h3>
+
+              <p className="text-muted-foreground mt-0.5 truncate text-xs">
+                {selectedPositionName}
+              </p>
+
+              <div className="border-border/70 bg-muted/20 mt-4 space-y-2.5 rounded-2xl border p-3.5 text-xs">
+                <PreviewRow
+                  icon={<CreditCard className="h-3.5 w-3.5 text-blue-600" />}
+                  label="CID"
+                  value={watched.cid ? formatCid(watched.cid) : '-'}
                 />
-              </FormField>
+                <PreviewRow
+                  icon={<Phone className="h-3.5 w-3.5 text-indigo-600" />}
+                  label="เบอร์โทร"
+                  value={watched.phone ? formatPhone(watched.phone) : '-'}
+                />
+                <PreviewRow
+                  icon={<Building2 className="h-3.5 w-3.5 text-violet-600" />}
+                  label="หน่วยงาน"
+                  value={selectedDepartmentName}
+                />
+                <PreviewRow
+                  icon={<Briefcase className="h-3.5 w-3.5 text-sky-600" />}
+                  label="ตำแหน่ง"
+                  value={selectedPositionName}
+                />
+                <PreviewRow
+                  icon={<Database className="h-3.5 w-3.5 text-blue-600" />}
+                  label="ระบบที่ดูแล"
+                  value={selectedSystemName}
+                />
+              </div>
+
+              <div className="mt-3 rounded-xl border border-indigo-500/20 bg-gradient-to-r from-blue-500/[0.08] via-indigo-500/[0.06] to-violet-500/[0.08] px-3.5 py-2.5">
+                <p className="text-[11px] font-bold text-indigo-900 dark:text-indigo-200">
+                  {roleInfo.label}
+                </p>
+                <p className="text-muted-foreground mt-0.5 text-[11px]">
+                  {roleInfo.desc}
+                </p>
+              </div>
             </div>
           </div>
 
-          <div className="mt-10 flex flex-col-reverse gap-3 border-t border-gray-100 pt-6 sm:flex-row sm:justify-end dark:border-gray-800">
-            <button
-              type="button"
-              onClick={() => router.push('/users')}
-              disabled={isSubmitting}
-              className="rounded-xl border border-gray-300 bg-white px-6 py-3 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
-            >
-              ยกเลิก
-            </button>
+          <div className="border-border/80 bg-card rounded-3xl border p-5 shadow-sm">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <span className="text-foreground inline-flex items-center gap-1.5 text-xs font-extrabold">
+                <ReceiptText
+                  className="h-4 w-4 text-blue-600 dark:text-blue-400"
+                  aria-hidden="true"
+                />
+                สรุปการแก้ไขข้อมูล
+              </span>
 
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="bg-linear-to-r inline-flex items-center justify-center gap-2 rounded-xl from-blue-600 to-indigo-600 px-7 py-3 text-sm font-semibold text-white shadow-lg transition hover:-translate-y-0.5 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-5 w-5 animate-spin" />
-                  กำลังบันทึก...
-                </>
-              ) : (
-                <>
-                  <Save className="h-5 w-5" />
-                  บันทึกการแก้ไข
-                </>
-              )}
-            </button>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                  isDirty
+                    ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                    : 'bg-muted text-muted-foreground'
+                }`}
+              >
+                {isDirty ? 'มีการแก้ไขข้อมูล' : 'ยังไม่มีการแก้ไข'}
+              </span>
+            </div>
+
+            <div className="border-border/70 bg-muted/20 space-y-2 rounded-2xl border p-3.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">การตั้งรหัสผ่าน</span>
+                <span
+                  className={`font-bold ${
+                    willChangePassword
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : 'text-foreground'
+                  }`}
+                >
+                  {willChangePassword
+                    ? 'ตั้งรหัสผ่านใหม่'
+                    : 'ไม่เปลี่ยนรหัสผ่าน'}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">ระดับสิทธิ์</span>
+                <span className="font-bold text-blue-700 dark:text-blue-300">
+                  {roleInfo.label}
+                </span>
+              </div>
+            </div>
+
+            <div className="border-border/80 mt-5 flex flex-col gap-2.5 border-t pt-4 sm:flex-row xl:flex-col">
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 px-6 text-sm font-bold text-white shadow-md shadow-blue-600/25 ring-1 ring-inset ring-white/20 transition-all hover:-translate-y-0.5 hover:from-blue-700 hover:via-indigo-700 hover:to-violet-700 hover:shadow-lg disabled:pointer-events-none disabled:opacity-60"
+              >
+                {isSubmitting ? (
+                  <>
+                    <LoaderCircle
+                      className="h-4 w-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                    <span>กำลังบันทึกการแก้ไข...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="h-4 w-4" aria-hidden="true" />
+                    <span>บันทึกการแก้ไข</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => router.push('/users/user-car')}
+                disabled={isSubmitting}
+                className="border-border bg-background text-muted-foreground hover:bg-muted shadow-2xs inline-flex h-10 w-full items-center justify-center rounded-xl border px-5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                ยกเลิก
+              </button>
+            </div>
           </div>
-        </form>
+        </aside>
+      </form>
+    </div>
+  );
+}
+
+// ============================================================
+// SUB COMPONENTS & HELPERS
+// ============================================================
+
+function FormSection({
+  step,
+  icon,
+  title,
+  description,
+  children,
+}: {
+  step: string;
+  icon: ReactNode;
+  title: string;
+  description: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="border-border/80 bg-card relative overflow-hidden rounded-3xl border p-5 shadow-sm sm:p-6">
+      <div className="mb-5 flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500/15 to-indigo-500/15 text-blue-700 ring-1 ring-inset ring-blue-500/25 dark:text-blue-300">
+            {icon}
+          </div>
+
+          <div>
+            <h2 className="text-foreground text-sm font-extrabold sm:text-base">
+              {title}
+            </h2>
+            <p className="text-muted-foreground mt-0.5 text-xs">
+              {description}
+            </p>
+          </div>
+        </div>
+
+        <span className="border-border bg-muted/60 text-muted-foreground hidden rounded-lg border px-2.5 py-1 text-[11px] font-extrabold tabular-nums sm:inline-block">
+          STEP {step}
+        </span>
       </div>
+
+      {children}
+    </section>
+  );
+}
+
+function FormField({
+  label,
+  required = false,
+  error,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  error?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="block">
+      <label className="text-foreground mb-1.5 block text-xs font-semibold">
+        {label}
+        {required && <span className="ml-1 text-rose-500">*</span>}
+      </label>
+
+      {children}
+
+      {error && (
+        <p className="mt-1.5 text-xs font-medium text-rose-500">{error}</p>
+      )}
+    </div>
+  );
+}
+
+function PreviewRow({
+  icon,
+  label,
+  value,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-muted-foreground inline-flex shrink-0 items-center gap-1.5 font-medium">
+        {icon}
+        {label}
+      </span>
+      <span
+        title={value}
+        className="text-foreground min-w-0 truncate text-right font-bold tabular-nums"
+      >
+        {value}
+      </span>
     </div>
   );
 }
 
 function getSelectClass(hasError: boolean) {
   return [
-    'h-11 w-full rounded-lg border bg-transparent px-4 text-sm',
-    'text-gray-800 outline-none transition',
-    'dark:bg-gray-900 dark:text-white/90',
+    'h-11 w-full cursor-pointer rounded-xl border bg-background px-3.5 text-sm font-medium',
+    'text-foreground shadow-2xs outline-none transition-all',
     hasError
-      ? 'border-error-500 focus:border-error-300 focus:ring-3 focus:ring-error-500/20'
-      : 'border-gray-300 focus:border-brand-300 focus:ring-3 focus:ring-brand-500/20 dark:border-gray-700',
+      ? 'border-rose-500 focus:border-rose-500 focus:ring-4 focus:ring-rose-500/10'
+      : 'border-border hover:border-blue-500/40 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10',
   ].join(' ');
-}
-
-function FormField({
-  label,
-  error,
-  children,
-}: {
-  label: string;
-  error?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div>
-      <label className="mb-2 block text-sm font-semibold text-gray-700 dark:text-gray-200">
-        {label}
-      </label>
-
-      {children}
-
-      {error && <p className="text-error-500 mt-1.5 text-xs">{error}</p>}
-    </div>
-  );
 }

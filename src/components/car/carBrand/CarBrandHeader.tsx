@@ -1,6 +1,6 @@
 'use client';
 
-import { CarFront, Plus, Search, X } from 'lucide-react';
+import { CarFront, Plus, Search, Sparkles, X } from 'lucide-react';
 
 type CarBrandHeaderProps = {
   search: string;
@@ -17,105 +17,94 @@ export default function CarBrandHeader({
   onCreate,
 }: CarBrandHeaderProps) {
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-blue-100/80 bg-white p-4 shadow-sm sm:rounded-3xl sm:p-5 lg:p-6 dark:border-white/10 dark:bg-gray-900">
-      {/* =====================================================
-          DECORATIVE BACKGROUND
-      ===================================================== */}
-      <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-blue-400/10 blur-3xl dark:bg-blue-500/10" />
+    <section className="border-border/80 bg-card text-card-foreground relative overflow-hidden rounded-3xl border shadow-sm">
+      {/* TOP GRADIENT ACCENT BAR */}
+      <div
+        aria-hidden="true"
+        className="h-1.5 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600"
+      />
 
-      <div className="pointer-events-none absolute -bottom-28 left-1/4 h-64 w-64 rounded-full bg-indigo-400/10 blur-3xl dark:bg-indigo-500/10" />
+      {/* AMBIENT GLOWS */}
+      <div
+        aria-hidden="true"
+        className="bg-blue-500/12 pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-28 left-1/4 h-64 w-64 rounded-full bg-indigo-500/10 blur-3xl"
+      />
 
-      <div className="pointer-events-none absolute right-1/4 top-1/3 h-48 w-48 rounded-full bg-violet-400/5 blur-3xl dark:bg-violet-500/10" />
-
-      <div className="relative space-y-5 sm:space-y-6">
-        {/* =====================================================
-            TOP HEADER
-        ===================================================== */}
-        <div className="flex flex-col gap-4 sm:gap-5 lg:flex-row lg:items-center lg:justify-between">
-          {/* ================= TITLE ================= */}
-          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-            {/* ICON */}
-            <div
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white shadow-lg sm:h-14 sm:w-14"
-              style={{
-                background:
-                  'linear-gradient(135deg, rgb(59 130 246), rgb(79 70 229), rgb(124 58 237))',
-                boxShadow: '0 10px 26px rgba(79,70,229,0.22)',
-              }}
-            >
+      <div className="relative space-y-5 bg-gradient-to-br from-blue-500/[0.06] via-indigo-500/[0.02] to-transparent p-5 sm:p-6">
+        {/* TOP HEADER */}
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 items-center gap-3.5 sm:gap-4">
+            <div className="h-13 w-13 flex shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 text-white shadow-lg shadow-blue-600/25 ring-1 ring-inset ring-white/30 sm:h-14 sm:w-14">
               <CarFront
-                size={26}
+                className="h-6 w-6 sm:h-7 sm:w-7"
                 strokeWidth={2.2}
-                stroke="#ffffff"
-                className="shrink-0"
+                aria-hidden="true"
               />
             </div>
 
-            {/* TEXT */}
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate text-lg font-bold text-gray-900 sm:text-xl dark:text-white">
+                <h1 className="bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-900 bg-clip-text text-xl font-extrabold tracking-tight text-transparent sm:text-2xl dark:from-white dark:via-blue-100 dark:to-indigo-200">
                   ยี่ห้อรถยนต์
                 </h1>
 
-                <span className="inline-flex shrink-0 items-center rounded-full border border-blue-200/80 bg-blue-50 px-2.5 py-1 text-[10px] font-bold text-blue-700 shadow-sm sm:text-[11px] dark:border-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300">
+                <span className="shadow-2xs inline-flex shrink-0 items-center gap-1 rounded-full border border-blue-500/25 bg-gradient-to-r from-blue-500/15 via-indigo-500/15 to-violet-500/15 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-blue-800 dark:border-blue-400/25 dark:text-blue-200">
+                  <Sparkles
+                    className="h-3 w-3 text-blue-600 dark:text-blue-400"
+                    aria-hidden="true"
+                  />
                   {total.toLocaleString('th-TH')} รายการ
                 </span>
               </div>
 
-              <p className="mt-1 text-xs leading-5 text-gray-500 sm:text-sm dark:text-gray-400">
-                จัดการ เพิ่ม แก้ไข และค้นหายี่ห้อรถยนต์ในระบบ
+              <p className="text-muted-foreground mt-1 text-xs sm:text-sm">
+                จัดการ เพิ่ม แก้ไข และค้นหายี่ห้อรถยนต์ในระบบยานพาหนะ
               </p>
             </div>
           </div>
 
-          {/* ================= CREATE BUTTON ================= */}
           <button
             type="button"
             onClick={onCreate}
-            className="group inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold text-white shadow-md transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 sm:w-auto sm:min-w-44"
-            style={{
-              background:
-                'linear-gradient(90deg, rgb(59 130 246), rgb(79 70 229), rgb(124 58 237))',
-              color: '#ffffff',
-              boxShadow: '0 8px 20px rgba(79,70,229,0.20)',
-            }}
+            className="group inline-flex h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 px-5 text-xs font-bold text-white shadow-md shadow-blue-600/25 ring-1 ring-inset ring-white/25 transition-all duration-200 hover:-translate-y-0.5 hover:from-blue-700 hover:via-indigo-700 hover:to-violet-700 hover:shadow-lg hover:shadow-blue-600/30 active:translate-y-0 sm:w-auto sm:min-w-44 sm:text-sm"
           >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15 ring-1 ring-white/20 transition-transform duration-200 group-hover:scale-105">
-              <Plus size={17} strokeWidth={2.5} stroke="#ffffff" />
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-white/15 ring-1 ring-white/25 transition-transform duration-200 group-hover:scale-105">
+              <Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
             </span>
-
-            <span className="text-white">เพิ่มยี่ห้อรถยนต์</span>
+            <span>เพิ่มยี่ห้อรถยนต์</span>
           </button>
         </div>
 
         {/* SEARCH AREA */}
-        <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5 dark:border-white/10 dark:bg-gray-800/70 dark:shadow-none">
-          {/* ================= LABEL ================= */}
-          <div className="mb-3 sm:mb-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400">
-                <Search size={17} strokeWidth={2.2} />
-              </div>
+        <div className="border-border/70 bg-muted/25 rounded-2xl border p-4 sm:p-5">
+          <div className="mb-3 flex items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500/15 to-indigo-500/15 text-blue-700 ring-1 ring-inset ring-blue-500/25 dark:text-blue-300">
+              <Search
+                className="h-4 w-4"
+                strokeWidth={2.2}
+                aria-hidden="true"
+              />
+            </div>
 
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-gray-800 dark:text-gray-100">
-                  ค้นหายี่ห้อรถยนต์
-                </p>
-
-                <p className="mt-0.5 text-[11px] leading-5 text-gray-500 sm:text-xs dark:text-gray-400">
-                  ค้นหาจากชื่อ เช่น Toyota, Honda, Isuzu หรือ Mitsubishi
-                </p>
-              </div>
+            <div className="min-w-0">
+              <p className="text-foreground text-xs font-extrabold sm:text-sm">
+                ค้นหายี่ห้อรถยนต์
+              </p>
+              <p className="text-muted-foreground mt-0.5 text-[11px]">
+                ค้นหาจากชื่อ เช่น Toyota, Honda, Isuzu หรือ Mitsubishi
+              </p>
             </div>
           </div>
 
-          {/* ================= SEARCH BOX ================= */}
-          <div className="flex h-12 w-full items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 shadow-sm transition-all duration-200 focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-500/10 hover:border-blue-300 dark:border-gray-700 dark:bg-gray-900 dark:shadow-none dark:focus-within:border-blue-500 dark:focus-within:ring-blue-500/15 dark:hover:border-blue-500/50">
+          <div className="border-border bg-background shadow-2xs flex h-11 w-full items-center gap-3 rounded-xl border px-3.5 transition-all duration-200 focus-within:border-blue-600 focus-within:ring-4 focus-within:ring-blue-500/10 hover:border-blue-500/40">
             <Search
-              size={19}
+              className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400"
               strokeWidth={2.2}
-              className="shrink-0 text-blue-500 dark:text-blue-400"
+              aria-hidden="true"
             />
 
             <input
@@ -123,7 +112,7 @@ export default function CarBrandHeader({
               value={search}
               onChange={(event) => onSearchChange(event.target.value)}
               placeholder="ค้นหายี่ห้อรถยนต์..."
-              className="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-sm font-medium text-gray-800 outline-none placeholder:font-normal placeholder:text-gray-400 focus:border-0 focus:outline-none focus:ring-0 dark:text-gray-100 dark:placeholder:text-gray-500"
+              className="text-foreground placeholder:text-muted-foreground h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-sm font-medium outline-none focus:ring-0"
             />
 
             {search && (
@@ -132,26 +121,28 @@ export default function CarBrandHeader({
                 onClick={() => onSearchChange('')}
                 aria-label="ล้างคำค้นหา"
                 title="ล้างคำค้นหา"
-                className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold text-gray-500 transition hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-200"
+                className="text-muted-foreground inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold transition hover:bg-rose-500/10 hover:text-rose-600"
               >
-                <X size={14} strokeWidth={2.2} />
-
+                <X
+                  className="h-3.5 w-3.5"
+                  strokeWidth={2.2}
+                  aria-hidden="true"
+                />
                 <span className="hidden sm:inline">ล้าง</span>
               </button>
             )}
           </div>
 
-          {/* ================= SEARCH RESULT ================= */}
           {search.trim() && (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 dark:border-blue-500/20 dark:bg-blue-500/10">
-              <p className="min-w-0 truncate text-[11px] text-gray-500 dark:text-gray-400">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-500/20 bg-gradient-to-r from-blue-500/10 to-indigo-500/10 px-3.5 py-2">
+              <p className="text-muted-foreground min-w-0 truncate text-xs">
                 ผลการค้นหา
-                <span className="mx-1 font-semibold text-gray-800 dark:text-gray-200">
+                <span className="text-foreground mx-1 font-bold">
                   “{search.trim()}”
                 </span>
               </p>
 
-              <span className="shrink-0 text-[11px] font-bold text-blue-600 dark:text-blue-400">
+              <span className="shrink-0 text-xs font-extrabold tabular-nums text-blue-700 dark:text-blue-300">
                 พบ {total.toLocaleString('th-TH')} รายการ
               </span>
             </div>

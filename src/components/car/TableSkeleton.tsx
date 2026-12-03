@@ -1,34 +1,80 @@
-// src/components/car/TableSkeleton.tsx
 'use client';
 
-export default function TableSkeleton() {
+export type TableSkeletonTheme = 'emerald' | 'amber' | 'blue';
+
+export interface TableSkeletonProps {
+  rows?: number;
+  theme?: TableSkeletonTheme;
+}
+
+const accentTintMap: Record<TableSkeletonTheme, string> = {
+  emerald: 'from-emerald-500/15 to-teal-500/15',
+  amber: 'from-amber-500/15 to-orange-500/15',
+  blue: 'from-blue-500/15 via-indigo-500/10 to-violet-500/15',
+};
+
+export default function TableSkeleton({
+  rows = 5,
+  theme = 'blue',
+}: TableSkeletonProps) {
+  const accentTint = accentTintMap[theme];
+
   return (
     <>
-      {Array.from({ length: 5 }).map((_, index) => (
+      {Array.from({ length: Math.max(1, rows) }).map((_, index) => (
         <tr
           key={index}
-          className="border-b border-gray-100 dark:border-white/5"
+          className="border-border/70 animate-pulse border-b last:border-b-0"
         >
-          <td className="px-5 py-4">
-            <div className="dark:bg-white/8 h-4 w-6 animate-pulse rounded bg-gray-200" />
+          {/* # */}
+          <td className="px-4 py-3.5 text-center">
+            <div className="bg-muted mx-auto h-7 w-7 rounded-lg" />
           </td>
-          <td className="px-5 py-4">
-            <div className="dark:bg-white/8 h-14 w-20 animate-pulse rounded-xl bg-gray-200" />
+
+          {/* IMAGE */}
+          <td className="px-4 py-3.5">
+            <div
+              className={`border-border/50 h-14 w-20 rounded-xl border bg-gradient-to-br ${accentTint}`}
+            />
           </td>
-          <td className="px-5 py-4">
-            <div className="dark:bg-white/8 h-8 w-24 animate-pulse rounded-lg bg-gray-200" />
+
+          {/* CODE */}
+          <td className="px-4 py-3.5">
+            <div
+              className={`h-6 w-20 rounded-lg bg-gradient-to-r ${accentTint}`}
+            />
           </td>
-          <td className="px-5 py-4">
-            <div className="dark:bg-white/8 h-4 w-36 animate-pulse rounded bg-gray-200" />
+
+          {/* MODEL */}
+          <td className="px-4 py-3.5">
+            <div className="bg-muted h-4 w-36 rounded-md" />
           </td>
-          <td className="px-5 py-4">
-            <div className="dark:bg-white/8 h-4 w-32 animate-pulse rounded bg-gray-200" />
+
+          {/* BRAND */}
+          <td className="px-4 py-3.5">
+            <div className="bg-muted/80 h-4 w-28 rounded-md" />
           </td>
-          <td className="px-5 py-4">
-            <div className="dark:bg-white/8 h-8 w-24 animate-pulse rounded-full bg-gray-200" />
+
+          {/* LICENSE PLATE */}
+          <td className="px-4 py-3.5">
+            <div className="bg-muted h-6 w-24 rounded-md" />
           </td>
-          <td className="px-5 py-4">
-            <div className="dark:bg-white/8 h-7 w-20 animate-pulse rounded-full bg-gray-200" />
+
+          {/* STATUS */}
+          <td className="px-4 py-3.5">
+            <div
+              className={`h-6 w-20 rounded-full bg-gradient-to-r ${accentTint}`}
+            />
+          </td>
+
+          {/* ACTION */}
+          <td className="px-4 py-3.5">
+            <div className="flex items-center justify-end gap-2">
+              <div
+                className={`h-9 w-16 rounded-xl bg-gradient-to-r ${accentTint}`}
+              />
+              <div className="h-9 w-9 rounded-xl bg-rose-500/10" />
+            </div>
           </td>
         </tr>
       ))}

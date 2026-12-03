@@ -3,23 +3,20 @@
 import axios from 'axios';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Trash2,
-  AlertTriangle,
-  Loader2,
-} from 'lucide-react';
+import { AlertTriangle, LoaderCircle, Trash2 } from 'lucide-react';
+import { toast } from 'react-toastify';
+
 import { Modal } from '../ui/modal';
 import { useModal } from '@/hooks/useModal';
-import { toast } from 'react-toastify';
-import { CarItem, CarApiResponse, CarStatus } from '@/types/carType';
+import type { CarItem, CarApiResponse, CarStatus } from '@/types/carType';
+import TablePagination from '@/components/common/TablePagination';
 import api from '@/lib/axios';
 import CarManageHeader from './CarManageHeader';
 import CarManageTable from './CarManageTable';
 
 export default function TableCar() {
   const router = useRouter();
+  const { isOpen, openModal, closeModal } = useModal();
 
   const [cars, setCars] = useState<CarItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -28,12 +25,63 @@ export default function TableCar() {
   const [statusFilter, setStatusFilter] = useState<'all' | CarStatus>('all');
 
   const [currentPage, setCurrentPage] = useState(1);
-  const [rowsPerPage, setRowsPerPage] = useState(5);
-  const { isOpen, openModal, closeModal } = useModal();
+  const [rowsPerPage, setRowsPerPage] = useState(10);
 
   const [selectedCar, setSelectedCar] = useState<CarItem | null>(null);
-
   const [deleting, setDeleting] = useState(false);
+
+  const fetchCars = useCallback(async (silent = false) => {
+    try {
+      if (!silent) {
+        setIsLoading(true);
+      }
+
+      const res = await api.get<CarApiResponse>('/api/cars', {
+        params: {
+          _t: Date.now(),
+        },
+        headers: {
+          'Cache-Control': 'no-cache',
+          Pragma: 'no-cache',
+        },
+      });
+
+      const newCars = Array.isArray(res.data.data) ? res.data.data : [];
+      setCars(newCars);
+    } catch (error) {
+      console.error('โหลดข้อมูลรถไม่สำเร็จ:', error);
+      if (!silent) {
+        setCars([]);
+        toast.error('ไม่สามารถโหลดข้อมูลยานพาหนะได้');
+      }
+    } finally {
+      if (!silent) {
+        setIsLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchCars(false);
+
+    const handleFocus = () => {
+      void fetchCars(true);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchCars(true);
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [fetchCars]);
 
   const handleOpenDeleteModal = (car: CarItem) => {
     setSelectedCar(car);
@@ -42,7 +90,6 @@ export default function TableCar() {
 
   const handleCloseDeleteModal = () => {
     if (deleting) return;
-
     closeModal();
     setSelectedCar(null);
   };
@@ -56,11 +103,10 @@ export default function TableCar() {
       await api.delete(`/api/cars/${selectedCar.id}`);
 
       toast.success('ลบข้อมูลรถเรียบร้อยแล้ว');
-
       closeModal();
       setSelectedCar(null);
 
-      await fetchCars();
+      await fetchCars(true);
     } catch (error) {
       console.error('Delete car error:', error);
 
@@ -74,233 +120,151 @@ export default function TableCar() {
     }
   };
 
-  const fetchCars = useCallback(async () => {
-    try {
-      setIsLoading(true);
-
-      const res = await api.get<CarApiResponse>('/api/cars', {
-        params: {
-          _t: Date.now(),
-        },
-        headers: {
-          'Cache-Control': 'no-cache',
-          Pragma: 'no-cache',
-        },
-      });
-
-      const newCars = Array.isArray(res.data.data) ? res.data.data : [];
-
-      // console.log('ข้อมูลรถล่าสุด:', newCars);
-
-      setCars(newCars);
-    } catch (error) {
-      console.error('โหลดข้อมูลรถไม่สำเร็จ:', error);
-      setCars([]);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchCars();
-
-    const handleFocus = () => {
-      fetchCars();
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        fetchCars();
-      }
-    };
-
-    window.addEventListener('focus', handleFocus);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    return () => {
-      window.removeEventListener('focus', handleFocus);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [fetchCars]);
-
-  const filtered = useMemo(() => {
+  const searchMatched = useMemo(() => {
     const keyword = search.trim().toLowerCase();
+    if (!keyword) return cars;
 
-    return cars.filter((car) => {
-      const matchSearch =
+    return cars.filter(
+      (car) =>
         (car.carCode ?? '').toLowerCase().includes(keyword) ||
         (car.carBrandSub ?? '').toLowerCase().includes(keyword) ||
         (car.carBrand ?? '').toLowerCase().includes(keyword) ||
-        (car.licensePlate ?? '').toLowerCase().includes(keyword);
+        (car.licensePlate ?? '').toLowerCase().includes(keyword),
+    );
+  }, [cars, search]);
 
-      const matchStatus = statusFilter === 'all' || car.status === statusFilter;
+  const filtered = useMemo(() => {
+    if (statusFilter === 'all') return searchMatched;
+    return searchMatched.filter((car) => car.status === statusFilter);
+  }, [searchMatched, statusFilter]);
 
-      return matchSearch && matchStatus;
-    });
-  }, [cars, search, statusFilter]);
+  const countActive = useMemo(
+    () => searchMatched.filter((car) => car.status === 'active').length,
+    [searchMatched],
+  );
+
+  const countInactive = useMemo(
+    () => searchMatched.filter((car) => car.status === 'inactive').length,
+    [searchMatched],
+  );
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [search, statusFilter, rowsPerPage]);
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
 
   const data = useMemo(() => {
-    const start = (currentPage - 1) * rowsPerPage;
+    const start = (safeCurrentPage - 1) * rowsPerPage;
     return filtered.slice(start, start + rowsPerPage);
-  }, [filtered, currentPage, rowsPerPage]);
-
-  const countActive = filtered.filter((car) => car.status === 'active').length;
-
-  const countInactive = filtered.filter(
-    (car) => car.status === 'inactive',
-  ).length;
-
-  const handleStatusFilterChange = (value: 'all' | 'active' | 'inactive') => {
-    setStatusFilter(value);
-  };
+  }, [filtered, safeCurrentPage, rowsPerPage]);
 
   return (
     <>
-      <div className="space-y-5">
-        {/* HEADER PREMIUM */}
+      <div className="relative mx-auto w-full max-w-[1600px] space-y-6">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-x-0 top-16 -z-10 mx-auto h-72 max-w-5xl rounded-full bg-gradient-to-r from-blue-500/[0.04] via-indigo-500/[0.04] to-violet-500/[0.04] blur-3xl"
+        />
+
         <CarManageHeader
-          total={filtered.length}
+          total={searchMatched.length}
           search={search}
           statusFilter={statusFilter}
           countActive={countActive}
           countInactive={countInactive}
-          onSearchChange={setSearch}
-          onStatusFilterChange={handleStatusFilterChange}
+          onSearchChange={(value) => {
+            setSearch(value);
+            setCurrentPage(1);
+          }}
+          onStatusFilterChange={(value) => {
+            setStatusFilter(value);
+            setCurrentPage(1);
+          }}
           onCreate={() => router.push('/cars/create')}
         />
 
-        {/* TABLE */}
-        <CarManageTable
-          data={data}
-          isLoading={isLoading}
-          currentPage={currentPage}
-          rowsPerPage={rowsPerPage}
-          onEdit={(id) => router.push(`/cars/edit/${id}`)}
-          onDelete={handleOpenDeleteModal}
-        />
+        <section className="border-border/80 bg-card relative flex min-w-0 flex-col overflow-hidden rounded-2xl border shadow-sm transition-all duration-300">
+          <div
+            aria-hidden="true"
+            className="h-1 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600"
+          />
 
-        {/* PAGINATION */}
-        <div className="flex flex-col gap-4 rounded-xl border border-white/10 bg-white/60 px-4 py-3 shadow-sm backdrop-blur sm:flex-row sm:items-center sm:justify-between dark:bg-white/5">
-          {/* LEFT - rows per page */}
-          <div className="relative inline-flex items-center">
-            {/* glow */}
-            <div className="bg-linear-to-r absolute -inset-1 rounded-lg from-blue-500/10 via-indigo-500/10 to-blue-500/10 blur-md" />
+          <CarManageTable
+            data={data}
+            isLoading={isLoading}
+            currentPage={safeCurrentPage}
+            rowsPerPage={rowsPerPage}
+            onEdit={(id) => router.push(`/cars/edit/${id}`)}
+            onDelete={handleOpenDeleteModal}
+          />
 
-            <select
-              value={rowsPerPage}
-              onChange={(e) => setRowsPerPage(Number(e.target.value))}
-              className="relative appearance-none rounded-lg border border-gray-200 bg-white/80 px-4 py-2 pr-8 text-sm font-medium text-gray-700 shadow-sm backdrop-blur transition hover:border-blue-300 hover:shadow-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 dark:border-white/10 dark:bg-white/5 dark:text-white/90"
-            >
-              {[5, 10, 20, 50, 100].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-
-            {/* custom arrow */}
-            <div className="pointer-events-none absolute right-2 text-gray-400">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-                <path
-                  d="M7 10l5 5 5-5"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
-          </div>
-
-          {/* RIGHT - pagination */}
-          <div className="flex items-center gap-3">
-            {/* previous */}
-            <button
-              onClick={() => setCurrentPage((p) => p - 1)}
-              disabled={currentPage === 1}
-              className="group inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white/70 px-3 py-1.5 text-sm text-gray-700 shadow-sm backdrop-blur transition hover:border-blue-300 hover:text-blue-600 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:bg-white/5 dark:text-white/90"
-            >
-              <ArrowLeft size={16} />
-              ก่อนหน้า
-            </button>
-
-            {/* page indicator */}
-            <div className="rounded-lg bg-white/60 px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm backdrop-blur dark:bg-white/5 dark:text-white/90">
-              <span className="text-blue-600">{currentPage}</span>
-              <span className="mx-1 text-gray-400">/</span>
-              <span>{totalPages}</span>
-            </div>
-
-            {/* next */}
-            <button
-              onClick={() => setCurrentPage((p) => p + 1)}
-              disabled={currentPage === totalPages}
-              className="bg-linear-to-r group inline-flex items-center gap-1 rounded-lg from-blue-500 via-blue-600 to-indigo-600 px-3 py-1.5 text-sm font-medium text-white shadow-md transition hover:scale-[1.02] hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              ถัดไป
-              <ArrowRight size={16} />
-            </button>
-          </div>
-        </div>
+          <TablePagination
+            currentPage={safeCurrentPage}
+            totalPages={totalPages}
+            rowsPerPage={rowsPerPage}
+            totalItems={filtered.length}
+            isLoading={isLoading}
+            theme="emerald"
+            ariaLabel="การแบ่งหน้าตารางยานพาหนะ"
+            onPageChange={setCurrentPage}
+            onRowsPerPageChange={(value) => {
+              setRowsPerPage(value);
+              setCurrentPage(1);
+            }}
+          />
+        </section>
       </div>
 
       <Modal
         isOpen={isOpen}
         onClose={handleCloseDeleteModal}
-        className="max-w-md p-6 lg:p-8"
+        className="max-w-md overflow-hidden p-0"
       >
-        <div className="text-center">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-red-100 dark:bg-red-500/15">
-            <AlertTriangle className="h-8 w-8 text-red-600 dark:text-red-400" />
+        <div className="h-1.5 w-full bg-gradient-to-r from-blue-600 via-rose-500 to-red-600" />
+
+        <div className="p-6 text-center sm:p-7">
+          <div className="relative mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-lg shadow-rose-500/25 ring-1 ring-inset ring-white/25">
+            <AlertTriangle className="h-7 w-7" aria-hidden="true" />
           </div>
 
-          <div className="mt-5">
-            <h4 className="text-xl font-semibold text-gray-800 dark:text-white/90">
-              ยืนยันการลบข้อมูล
-            </h4>
+          <h4 className="text-foreground text-lg font-extrabold">
+            ยืนยันการลบข้อมูลยานพาหนะ
+          </h4>
 
-            <p className="mt-2 text-sm leading-6 text-gray-500 dark:text-gray-400">
-              คุณต้องการลบข้อมูลรถรายการนี้ใช่หรือไม่?
-            </p>
+          <p className="text-muted-foreground mt-1 text-xs">
+            กรุณาตรวจสอบข้อมูลรถด้านล่างก่อนยืนยันการลบ
+          </p>
 
-            {selectedCar && (
-              <div className="dark:bg-white/3 mt-4 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-left dark:border-gray-800">
-                <p className="text-center text-sm font-semibold text-gray-800 dark:text-white/90">
-                  {[selectedCar.carBrand, selectedCar.carBrandSub]
-                    .filter(Boolean)
-                    .join(' ') || 'ไม่ระบุข้อมูลรถ'}
+          {selectedCar && (
+            <div className="border-border/80 bg-muted/25 mt-4 rounded-2xl border px-4 py-3.5 text-center">
+              <p className="text-foreground text-sm font-bold">
+                {[selectedCar.carBrand, selectedCar.carBrandSub]
+                  .filter(Boolean)
+                  .join(' ') || 'ไม่ระบุข้อมูลรถ'}
+              </p>
+
+              {selectedCar.carCode && (
+                <p className="text-muted-foreground mt-1 text-xs tabular-nums">
+                  รหัสรถ: {selectedCar.carCode}
                 </p>
+              )}
 
-                {selectedCar.carCode && (
-                  <p className="mt-1 text-center text-xs text-gray-500 dark:text-gray-400">
-                    รหัสรถ: {selectedCar.carCode}
-                  </p>
-                )}
+              {selectedCar.licensePlate && (
+                <p className="text-muted-foreground mt-1 text-xs tabular-nums">
+                  ทะเบียนรถ: {selectedCar.licensePlate}
+                </p>
+              )}
+            </div>
+          )}
 
-                {selectedCar.licensePlate && (
-                  <p className="mt-1 text-center text-xs text-gray-500 dark:text-gray-400">
-                    ทะเบียนรถ: {selectedCar.licensePlate}
-                  </p>
-                )}
-              </div>
-            )}
+          <p className="mt-3.5 text-xs font-medium text-rose-600 dark:text-rose-400">
+            เมื่อยืนยันการลบแล้ว จะไม่สามารถกู้คืนข้อมูลได้
+          </p>
 
-            <p className="mt-4 text-xs text-red-500 dark:text-red-400">
-              เมื่อลบแล้วจะไม่สามารถกู้คืนข้อมูลได้
-            </p>
-          </div>
-
-          <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-center">
+          <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-center">
             <button
               type="button"
               onClick={handleCloseDeleteModal}
               disabled={deleting}
-              className="inline-flex min-w-28 items-center justify-center rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-white/5"
+              className="border-border bg-background text-muted-foreground hover:bg-muted inline-flex h-10 flex-1 items-center justify-center rounded-xl border px-4 text-xs font-semibold transition disabled:opacity-50"
             >
               ยกเลิก
             </button>
@@ -309,17 +273,17 @@ export default function TableCar() {
               type="button"
               onClick={handleDeleteCar}
               disabled={deleting}
-              className="shadow-theme-xs inline-flex min-w-32 items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-500 to-red-600 px-4 text-xs font-bold text-white shadow-md shadow-rose-500/25 transition hover:from-rose-600 hover:to-red-700 disabled:opacity-60"
             >
               {deleting ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  กำลังลบ...
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                  <span>กำลังลบ...</span>
                 </>
               ) : (
                 <>
                   <Trash2 className="h-4 w-4" />
-                  ยืนยันการลบ
+                  <span>ยืนยันการลบ</span>
                 </>
               )}
             </button>

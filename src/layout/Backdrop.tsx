@@ -1,14 +1,17 @@
-import { useSidebar } from "@/context/SidebarContext";
-import React from "react";
+'use client';
 
-const Backdrop: React.FC = () => {
+import type { FC } from 'react';
+import { useSidebar } from '@/context/SidebarContext';
+
+const Backdrop: FC = () => {
   const { isMobileOpen, toggleMobileSidebar } = useSidebar();
 
   if (!isMobileOpen) return null;
 
   return (
     <div
-      className="fixed inset-0 z-40 bg-gray-900/50 lg:hidden"
+      aria-hidden="true"
+      className="backdrop-blur-2xs fixed inset-0 z-40 bg-slate-950/55 transition-opacity lg:hidden"
       onClick={toggleMobileSidebar}
     />
   );

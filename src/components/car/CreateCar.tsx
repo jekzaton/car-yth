@@ -7,32 +7,30 @@ import {
   useState,
   type ChangeEvent,
   type FormEvent,
+  type ReactNode,
 } from 'react';
-
 import {
   ArrowLeft,
+  BadgeCheck,
   CarFront,
   Check,
   CheckCircle2,
-  ChevronDown,
   CloudUpload,
   ImagePlus,
-  Loader2,
+  LoaderCircle,
   Save,
-  Search,
+  Sparkles,
   Trash2,
-  X,
 } from 'lucide-react';
-
 import { useRouter } from 'next/navigation';
 import { toast } from 'react-toastify';
 import axios from 'axios';
 import Image from 'next/image';
-import api from '@/lib/axios';
 
-// ============================================================
-// TYPES
-// ============================================================
+import SearchableSelect, {
+  type SearchableSelectOption,
+} from '@/components/common/SearchableSelect';
+import api from '@/lib/axios';
 
 type CarFormData = {
   carCode: string;
@@ -81,35 +79,20 @@ const ALLOWED_IMAGE_TYPES = new Set([
   'image/avif',
 ]);
 
-// ============================================================
-// COMPONENT
-// ============================================================
-
 export default function CreateCar() {
   const router = useRouter();
 
   const [form, setForm] = useState<CarFormData>(initialForm);
-
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [carBrands, setCarBrands] = useState<CarBrandItem[]>([]);
   const [isLoadingBrands, setIsLoadingBrands] = useState(true);
 
-  const [brandSearch, setBrandSearch] = useState('');
-  const [brandOpen, setBrandOpen] = useState(false);
-
   const [images, setImages] = useState<SelectedImage[]>([]);
   const [mainImageId, setMainImageId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const brandContainerRef = useRef<HTMLDivElement>(null);
-
-  // ใช้ ref เพื่อ cleanup object URLs เมื่อ component unmount
   const objectUrlsRef = useRef<Set<string>>(new Set());
-
-  // ============================================================
-  // LOAD CAR BRANDS
-  // ============================================================
 
   useEffect(() => {
     let mounted = true;
@@ -125,11 +108,9 @@ export default function CreateCar() {
         const data = Array.isArray(response.data.data)
           ? response.data.data
           : [];
-
         setCarBrands(data);
       } catch (error) {
         console.error('Fetch car brands error:', error);
-
         if (mounted) {
           toast.error('ไม่สามารถโหลดข้อมูลยี่ห้อรถได้');
         }
@@ -147,88 +128,47 @@ export default function CreateCar() {
     };
   }, []);
 
-  // ============================================================
-  // CLEANUP OBJECT URLS
-  // ============================================================
-
   useEffect(() => {
     const urls = objectUrlsRef.current;
-
     return () => {
       urls.forEach((url) => URL.revokeObjectURL(url));
       urls.clear();
     };
   }, []);
 
-  // ============================================================
-  // CLOSE BRAND DROPDOWN
-  // ============================================================
-
-  useEffect(() => {
-    const handlePointerDown = (event: PointerEvent) => {
-      if (
-        brandContainerRef.current &&
-        !brandContainerRef.current.contains(event.target as Node)
-      ) {
-        setBrandOpen(false);
-      }
-    };
-
-    document.addEventListener('pointerdown', handlePointerDown);
-
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-    };
-  }, []);
-
-  // ============================================================
-  // FORM CHANGE
-  // ============================================================
-
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
     const { name, value } = event.target;
-
     setForm((previous) => ({
       ...previous,
       [name]: value,
     }));
   };
 
-  // ============================================================
-  // FILTER BRANDS
-  // ============================================================
+  const brandOptions = useMemo<SearchableSelectOption[]>(
+    () =>
+      carBrands.map((brand) => ({
+        value: String(brand.id),
+        label: brand.carBrandName,
+        keywords: [brand.carBrandName, String(brand.id)],
+      })),
+    [carBrands],
+  );
 
-  const filteredCarBrands = useMemo(() => {
-    const keyword = brandSearch.trim().toLowerCase();
-
-    if (!keyword) return carBrands;
-
-    return carBrands.filter((brand) =>
-      brand.carBrandName.toLowerCase().includes(keyword),
+  const selectedBrandName = useMemo(() => {
+    if (!form.carBrandId) return '-';
+    return (
+      carBrands.find((b) => String(b.id) === form.carBrandId)?.carBrandName ??
+      '-'
     );
-  }, [carBrands, brandSearch]);
+  }, [carBrands, form.carBrandId]);
 
-  // ============================================================
-  // SELECT BRAND
-  // ============================================================
-
-  const handleSelectBrand = (brand: CarBrandItem) => {
-    setForm((previous) => ({
-      ...previous,
-      carBrandId: String(brand.id),
-    }));
-
-    setBrandSearch(brand.carBrandName);
-    setBrandOpen(false);
-  };
-
-  // ============================================================
-  // IMAGE UPLOAD
-  // ============================================================
+  const mainImage = useMemo(
+    () => images.find((img) => img.id === mainImageId) ?? images[0] ?? null,
+    [images, mainImageId],
+  );
 
   const handleImageChange = (event: ChangeEvent<HTMLInputElement>) => {
     const newFiles = Array.from(event.target.files ?? []);
-
     event.target.value = '';
 
     if (newFiles.length === 0) return;
@@ -252,7 +192,6 @@ export default function CreateCar() {
 
     const newImages: SelectedImage[] = newFiles.map((file) => {
       const preview = URL.createObjectURL(file);
-
       objectUrlsRef.current.add(preview);
 
       return {
@@ -269,10 +208,6 @@ export default function CreateCar() {
     }
   };
 
-  // ============================================================
-  // DELETE IMAGE
-  // ============================================================
-
   const handleRemoveImage = (id: string) => {
     const removed = images.find((image) => image.id === id);
 
@@ -282,7 +217,6 @@ export default function CreateCar() {
     }
 
     const remaining = images.filter((image) => image.id !== id);
-
     setImages(remaining);
 
     if (mainImageId === id) {
@@ -290,13 +224,8 @@ export default function CreateCar() {
     }
   };
 
-  // ============================================================
-  // SUBMIT
-  // ============================================================
-
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-
     if (isSubmitting) return;
 
     const carCode = form.carCode.trim();
@@ -323,20 +252,10 @@ export default function CreateCar() {
       return;
     }
 
-    if (
-      carCode.length > 255 ||
-      carBrandSub.length > 255 ||
-      licensePlate.length > 100
-    ) {
-      toast.warning('ข้อมูลรถยนต์มีความยาวเกินที่กำหนด');
-      return;
-    }
-
     setIsSubmitting(true);
 
     try {
       const formData = new FormData();
-
       formData.append('carCode', carCode);
       formData.append('carBrandSub', carBrandSub);
       formData.append('carBrandId', form.carBrandId);
@@ -346,7 +265,6 @@ export default function CreateCar() {
       const mainImageIndex = images.findIndex(
         (image) => image.id === mainImageId,
       );
-
       formData.append('mainImageIndex', String(Math.max(0, mainImageIndex)));
 
       images.forEach((image) => {
@@ -364,7 +282,6 @@ export default function CreateCar() {
       }
 
       toast.success('เพิ่มข้อมูลยานพาหนะสำเร็จ');
-
       router.push('/cars');
       router.refresh();
     } catch (error: unknown) {
@@ -382,481 +299,447 @@ export default function CreateCar() {
     }
   };
 
-  const handleClearBrand = () => {
-    setBrandSearch('');
-    setBrandOpen(false);
-
-    setForm((prev) => ({
-      ...prev,
-      carBrandId: '',
-    }));
-  };
+  const isActive = form.status === 'active';
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-5 pb-8">
-      {/* HEADER */}
-      <div className="relative overflow-hidden rounded-2xl border border-blue-100 bg-gradient-to-br from-white via-blue-50/70 to-indigo-50 px-5 py-6 shadow-sm sm:px-7 dark:border-blue-900/30 dark:from-gray-900 dark:via-gray-900 dark:to-blue-950/40">
-        <div className="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-blue-400/10 blur-3xl" />
+    <div className="relative mx-auto w-full max-w-[1600px] space-y-5 pb-8">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-16 -z-10 mx-auto h-80 max-w-6xl rounded-full bg-gradient-to-r from-blue-500/[0.05] via-indigo-500/[0.05] to-violet-500/[0.05] blur-3xl"
+      />
 
-        <div className="relative flex items-start gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-500/20">
-            <CarFront className="h-6 w-6" />
-          </div>
+      {/* TOP HERO BANNER */}
+      <section className="border-border/80 bg-card relative overflow-hidden rounded-3xl border shadow-sm">
+        <div
+          aria-hidden="true"
+          className="h-1.5 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600"
+        />
 
-          <div className="min-w-0 flex-1">
-            <h1 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl dark:text-white">
-              เพิ่มยานพาหนะ
-            </h1>
-
-            <p className="mt-1 text-sm leading-relaxed text-gray-500 dark:text-gray-400">
-              กรอกข้อมูลยานพาหนะและรูปภาพเพื่อเพิ่มเข้าสู่ระบบ CAR-YTH
-            </p>
-
-            <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-blue-100 bg-white/80 px-3 py-1 text-xs font-medium text-blue-600 dark:border-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              ระบบจัดการยานพาหนะ
+        <div className="relative flex flex-col gap-4 bg-gradient-to-r from-blue-500/[0.06] via-indigo-500/[0.03] to-violet-500/[0.05] p-5 sm:flex-row sm:items-center sm:justify-between sm:px-7 sm:py-6">
+          <div className="flex items-center gap-4">
+            <div className="h-13 w-13 flex shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 text-white shadow-lg shadow-blue-600/25 ring-1 ring-inset ring-white/30 sm:h-14 sm:w-14">
+              <CarFront className="h-6 w-6 sm:h-7 sm:w-7" aria-hidden="true" />
             </div>
-          </div>
-        </div>
-      </div>
 
-      {/* FORM */}
-      <form
-        onSubmit={handleSubmit}
-        className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-white/10 dark:bg-gray-900"
-      >
-        {/* VEHICLE INFORMATION */}
-        <div className="border-b border-gray-100 px-5 py-5 sm:px-7 dark:border-white/10">
-          <div className="mb-5 flex items-center gap-2">
-            <CarFront className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-
-            <h2 className="text-sm font-bold text-gray-900 dark:text-white">
-              ข้อมูลยานพาหนะ
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 gap-x-5 gap-y-5 sm:grid-cols-2">
-            {/* CAR CODE */}
             <div>
-              <label
-                htmlFor="carCode"
-                className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-              >
-                รหัสรถ <span className="text-red-500">*</span>
-              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-900 bg-clip-text text-xl font-extrabold tracking-tight text-transparent sm:text-2xl dark:from-white dark:via-blue-100 dark:to-indigo-200">
+                  เพิ่มยานพาหนะใหม่
+                </h1>
 
-              <input
-                id="carCode"
-                name="carCode"
-                type="text"
-                value={form.carCode}
-                onChange={handleChange}
-                maxLength={255}
-                placeholder="เช่น CAR-001"
-                required
-                className="h-11 w-full rounded-xl border border-gray-200 bg-white px-4 text-sm text-gray-900 shadow-sm outline-none transition placeholder:text-gray-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-white/10 dark:bg-white/5 dark:text-white"
-              />
-            </div>
-
-            {/* CAR BRAND */}
-            <div ref={brandContainerRef} className="relative">
-              <label
-                htmlFor="carBrandSearch"
-                className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-              >
-                ยี่ห้อรถ <span className="text-red-500">*</span>
-              </label>
-
-              {/* Search Input */}
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-
-                <input
-                  id="carBrandSearch"
-                  type="text"
-                  role="combobox"
-                  aria-autocomplete="list"
-                  aria-expanded={brandOpen}
-                  aria-controls="car-brand-listbox"
-                  aria-haspopup="listbox"
-                  value={brandSearch}
-                  onFocus={() => setBrandOpen(true)}
-                  onChange={(e) => {
-                    setBrandSearch(e.target.value);
-                    setBrandOpen(true);
-                    setForm((prev) => ({
-                      ...prev,
-                      carBrandId: '',
-                    }));
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') {
-                      setBrandOpen(false);
-                    }
-                  }}
-                  placeholder="ค้นหายี่ห้อรถ..."
-                  autoComplete="off"
-                  className="h-11 w-full rounded-xl border border-gray-200 bg-white pl-10 pr-20 text-sm text-gray-900 shadow-sm outline-none transition placeholder:text-gray-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-white/10 dark:bg-white/5 dark:text-white"
-                />
-
-                {/* Clear + Dropdown */}
-                <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
-                  {brandSearch && (
-                    <button
-                      type="button"
-                      onClick={handleClearBrand}
-                      aria-label="ล้างยี่ห้อรถ"
-                      title="ล้างยี่ห้อรถ"
-                      className="flex h-7 w-7 items-center justify-center rounded-lg text-gray-400 transition hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-500/10"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => setBrandOpen((prev) => !prev)}
-                    aria-label="แสดงรายการยี่ห้อรถ"
-                    className="flex h-7 w-7 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-white/10"
-                  >
-                    <ChevronDown
-                      className={`h-4 w-4 transition-transform ${
-                        brandOpen ? 'rotate-180' : ''
-                      }`}
-                    />
-                  </button>
-                </div>
+                <span className="inline-flex items-center gap-1 rounded-full border border-blue-500/25 bg-blue-500/10 px-2.5 py-0.5 text-[11px] font-bold text-blue-800 dark:text-blue-200">
+                  <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  Fleet Registry
+                </span>
               </div>
 
-              {/* Dropdown */}
-              {brandOpen && (
-                <div
-                  id="car-brand-listbox"
-                  role="listbox"
-                  aria-label="เลือกยี่ห้อรถ"
-                  className="absolute left-0 right-0 z-50 mt-2 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-white/10 dark:bg-gray-900"
-                >
-                  {/* Header */}
-                  <div className="flex items-center justify-between border-b border-gray-100 bg-gray-50 px-4 py-3 dark:border-white/10 dark:bg-white/5">
-                    <div className="flex items-center gap-2">
-                      <Search className="h-4 w-4 text-blue-500" />
-                      <span className="text-xs font-semibold text-gray-700 dark:text-gray-200">
-                        เลือกยี่ห้อรถยนต์
-                      </span>
-                    </div>
-
-                    {!isLoadingBrands && (
-                      <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-600 dark:bg-blue-500/10 dark:text-blue-300">
-                        {filteredCarBrands.length} รายการ
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Brand List */}
-                  <div className="max-h-60 overflow-y-auto p-2">
-                    {isLoadingBrands ? (
-                      <div className="flex items-center justify-center gap-2 py-8 text-sm text-gray-500">
-                        <Loader2 className="h-5 w-5 animate-spin text-blue-500" />
-                        กำลังโหลดข้อมูล...
-                      </div>
-                    ) : filteredCarBrands.length > 0 ? (
-                      filteredCarBrands.map((brand) => {
-                        const selected = form.carBrandId === String(brand.id);
-
-                        return (
-                          <div
-                            key={brand.id}
-                            role="option"
-                            aria-selected={selected}
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => handleSelectBrand(brand)}
-                            className={`group mb-1 flex cursor-pointer items-center justify-between rounded-xl px-3 py-2.5 transition last:mb-0 ${
-                              selected
-                                ? 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300'
-                                : 'text-gray-700 hover:bg-blue-50/70 dark:text-gray-300 dark:hover:bg-white/5'
-                            }`}
-                          >
-                            <div className="flex min-w-0 items-center gap-3">
-                              <div
-                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                                  selected
-                                    ? 'bg-blue-600 text-white'
-                                    : 'bg-gray-100 text-gray-500 group-hover:bg-blue-100 group-hover:text-blue-600 dark:bg-white/10'
-                                }`}
-                              >
-                                <CarFront className="h-4 w-4" />
-                              </div>
-
-                              <span className="truncate text-sm font-medium">
-                                {brand.carBrandName}
-                              </span>
-                            </div>
-
-                            {selected && (
-                              <CheckCircle2 className="h-5 w-5 shrink-0 text-blue-600 dark:text-blue-400" />
-                            )}
-                          </div>
-                        );
-                      })
-                    ) : (
-                      <div className="flex flex-col items-center justify-center py-8 text-center">
-                        <Search className="mb-2 h-6 w-6 text-gray-300" />
-
-                        <p className="text-sm font-medium text-gray-600 dark:text-gray-300">
-                          ไม่พบยี่ห้อรถ
-                        </p>
-
-                        <p className="mt-1 text-xs text-gray-400">
-                          ลองค้นหาด้วยคำอื่น
-                        </p>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Footer */}
-                  {!isLoadingBrands && filteredCarBrands.length > 0 && (
-                    <div className="border-t border-gray-100 bg-gray-50/70 px-4 py-2.5 text-center text-[11px] text-gray-400 dark:border-white/10 dark:bg-white/5">
-                      คลิกที่รายการเพื่อเลือกยี่ห้อรถยนต์
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* MODEL */}
-            <div>
-              <label
-                htmlFor="carBrandSub"
-                className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-              >
-                รุ่นรถ / รุ่นย่อย <span className="text-red-500">*</span>
-              </label>
-
-              <input
-                id="carBrandSub"
-                name="carBrandSub"
-                type="text"
-                value={form.carBrandSub}
-                onChange={handleChange}
-                maxLength={255}
-                placeholder="เช่น HR-V e:HEV E"
-                required
-                className="h-11 w-full rounded-xl border border-gray-200 bg-white px-4 text-sm text-gray-900 shadow-sm outline-none transition placeholder:text-gray-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-white/10 dark:bg-white/5 dark:text-white"
-              />
-            </div>
-
-            {/* LICENSE PLATE */}
-            <div>
-              <label
-                htmlFor="licensePlate"
-                className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-              >
-                ทะเบียนรถ <span className="text-red-500">*</span>
-              </label>
-
-              <input
-                id="licensePlate"
-                name="licensePlate"
-                type="text"
-                value={form.licensePlate}
-                onChange={handleChange}
-                maxLength={100}
-                placeholder="เช่น กข 1234"
-                required
-                className="h-11 w-full rounded-xl border border-gray-200 bg-white px-4 text-sm text-gray-900 shadow-sm outline-none transition placeholder:text-gray-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-white/10 dark:bg-white/5 dark:text-white"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* IMAGE SECTION */}
-        <div className="border-b border-gray-100 px-5 py-5 sm:px-7 dark:border-white/10">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <div>
-              <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-white">
-                <ImagePlus className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                รูปภาพรถยนต์
-              </h2>
-
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                เลือกรูปหลักโดยคลิกที่รูปภาพ
+              <p className="text-muted-foreground mt-1 text-xs sm:text-sm">
+                กรอกข้อมูลยานพาหนะ เลือกรูปภาพหลัก และกำหนดสถานะพร้อมใช้งาน
               </p>
             </div>
-
-            <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-600 dark:bg-white/10 dark:text-gray-300">
-              {images.length}/{MAX_IMAGES} รูป
-            </span>
           </div>
 
-          {/* UPLOAD AREA */}
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={images.length >= MAX_IMAGES || isSubmitting}
-            className="group flex w-full flex-col items-center justify-center rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50/70 px-5 py-8 text-center transition hover:border-blue-400 hover:bg-blue-50/50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:hover:border-blue-500/50 dark:hover:bg-blue-500/5"
-          >
-            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 transition group-hover:scale-105 dark:bg-blue-500/10 dark:text-blue-400">
-              <CloudUpload className="h-6 w-6" />
-            </div>
-
-            <span className="text-sm font-semibold text-gray-800 dark:text-white">
-              คลิกเพื่อเลือกรูปภาพรถ
-            </span>
-
-            <span className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              JPG, PNG, WebP, AVIF • ไม่เกิน 10 MB ต่อรูป
-            </span>
-          </button>
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/avif"
-            multiple
-            hidden
-            onChange={handleImageChange}
-          />
-
-          {/* IMAGE PREVIEWS */}
-          {images.length > 0 && (
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {images.map((image) => {
-                const isMain = mainImageId === image.id;
-
-                return (
-                  <div
-                    key={image.id}
-                    className={`group relative overflow-hidden rounded-xl border-2 bg-gray-50 transition ${
-                      isMain
-                        ? 'border-blue-500 ring-2 ring-blue-500/15'
-                        : 'border-gray-200 dark:border-white/10'
-                    } dark:bg-gray-800`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setMainImageId(image.id)}
-                      aria-label={`เลือกรูป ${image.file.name} เป็นรูปหลัก`}
-                      aria-pressed={isMain}
-                      className="block w-full"
-                    >
-                      <div className="relative aspect-[4/3]">
-                        <Image
-                          src={image.preview}
-                          alt={image.file.name}
-                          fill
-                          unoptimized
-                          sizes="(max-width: 640px) 50vw, 220px"
-                          className="object-cover"
-                        />
-                      </div>
-                    </button>
-
-                    {isMain && (
-                      <span className="pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-blue-600 px-2 py-1 text-[10px] font-bold text-white shadow">
-                        <Check className="h-3 w-3" />
-                        รูปหลัก
-                      </span>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveImage(image.id)}
-                      aria-label={`ลบรูป ${image.file.name}`}
-                      className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-red-500 text-white shadow transition hover:bg-red-600"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-
-                    <div className="flex items-center justify-between gap-2 px-2.5 py-2">
-                      <span className="min-w-0 flex-1 truncate text-xs text-gray-600 dark:text-gray-300">
-                        {image.file.name}
-                      </span>
-
-                      {isMain && (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-blue-500" />
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* STATUS */}
-        <div className="border-b border-gray-100 px-5 py-5 sm:px-7 dark:border-white/10">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <h2 className="text-sm font-bold text-gray-900 dark:text-white">
-                สถานะยานพาหนะ
-              </h2>
-
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                กำหนดสถานะการใช้งานของรถ
-              </p>
-            </div>
-
-            <label className="inline-flex cursor-pointer items-center gap-3">
-              <span
-                className={`text-xs font-semibold ${
-                  form.status === 'active'
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-gray-500'
-                }`}
-              >
-                {form.status === 'active' ? 'ใช้งาน' : 'ไม่ใช้งาน'}
-              </span>
-
-              <input
-                type="checkbox"
-                className="peer sr-only"
-                checked={form.status === 'active'}
-                onChange={(event) => {
-                  setForm((previous) => ({
-                    ...previous,
-                    status: event.target.checked ? 'active' : 'inactive',
-                  }));
-                }}
-              />
-
-              <span className="relative h-6 w-11 rounded-full bg-gray-300 transition peer-checked:bg-blue-600 peer-focus-visible:ring-4 peer-focus-visible:ring-blue-500/20 dark:bg-gray-700">
-                <span className="absolute left-1 top-1 h-4 w-4 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-5" />
-              </span>
-            </label>
-          </div>
-        </div>
-
-        {/* ACTION BUTTONS */}
-        <div className="flex flex-col-reverse gap-3 bg-gray-50/60 px-5 py-5 sm:flex-row sm:justify-end sm:px-7 dark:bg-white/[0.02]">
           <button
             type="button"
             onClick={() => router.push('/cars')}
-            disabled={isSubmitting}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-5 text-sm font-semibold text-gray-700 shadow-sm transition hover:bg-gray-100 disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
+            className="border-border bg-background text-foreground shadow-2xs group inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-all hover:-translate-x-0.5 hover:border-blue-500/40 hover:bg-blue-500/10 hover:text-blue-700 sm:text-sm dark:hover:text-blue-300"
           >
-            <ArrowLeft className="h-4 w-4" />
-            ย้อนกลับ
-          </button>
-
-          <button
-            type="submit"
-            disabled={isSubmitting || isLoadingBrands}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 text-sm font-semibold text-white shadow-md shadow-blue-500/20 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                กำลังบันทึก...
-              </>
-            ) : (
-              <>
-                <Save className="h-4 w-4" />
-                บันทึกข้อมูล
-              </>
-            )}
+            <ArrowLeft
+              className="h-4 w-4 text-blue-600 transition-transform group-hover:-translate-x-0.5 dark:text-blue-400"
+              aria-hidden="true"
+            />
+            <span>กลับหน้ารายการรถ</span>
           </button>
         </div>
+      </section>
+
+      {/* BENTO 2 COLUMNS: LEFT FORM (8 COLS) + RIGHT PREVIEW & SAVE (4 COLS) */}
+      <form
+        onSubmit={handleSubmit}
+        className="grid grid-cols-1 gap-6 xl:grid-cols-12 xl:items-start"
+      >
+        {/* LEFT COLUMN */}
+        <div className="space-y-6 xl:col-span-8">
+          {/* SECTION 1: CAR INFO */}
+          <FormSection
+            step="01"
+            icon={<CarFront className="h-4 w-4" aria-hidden="true" />}
+            title="ข้อมูลหลักของยานพาหนะ"
+            description="ระบุรหัสรถ ยี่ห้อ รุ่นรถ/รุ่นย่อย และเลขทะเบียนรถ"
+          >
+            <div className="grid grid-cols-1 gap-x-5 gap-y-5 md:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="carCode"
+                  className="text-foreground mb-1.5 block text-xs font-semibold"
+                >
+                  รหัสรถ <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  id="carCode"
+                  name="carCode"
+                  type="text"
+                  value={form.carCode}
+                  onChange={handleChange}
+                  maxLength={255}
+                  placeholder="เช่น CAR-001"
+                  required
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label className="text-foreground mb-1.5 block text-xs font-semibold">
+                  ยี่ห้อรถ <span className="text-rose-500">*</span>
+                </label>
+                <SearchableSelect
+                  value={form.carBrandId}
+                  options={brandOptions}
+                  theme="blue"
+                  disabled={isSubmitting || isLoadingBrands}
+                  placeholder={
+                    isLoadingBrands
+                      ? 'กำลังโหลดยี่ห้อรถ...'
+                      : 'ค้นหาและเลือกยี่ห้อรถ...'
+                  }
+                  searchPlaceholder="พิมพ์ชื่อยี่ห้อรถเพื่อค้นหา..."
+                  emptyText="ไม่พบยี่ห้อรถที่ค้นหา"
+                  icon={<CarFront className="h-4 w-4 text-blue-600" />}
+                  onChange={(value) =>
+                    setForm((prev) => ({ ...prev, carBrandId: value }))
+                  }
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="carBrandSub"
+                  className="text-foreground mb-1.5 block text-xs font-semibold"
+                >
+                  รุ่นรถ / รุ่นย่อย <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  id="carBrandSub"
+                  name="carBrandSub"
+                  type="text"
+                  value={form.carBrandSub}
+                  onChange={handleChange}
+                  maxLength={255}
+                  placeholder="เช่น HR-V e:HEV E"
+                  required
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="licensePlate"
+                  className="text-foreground mb-1.5 block text-xs font-semibold"
+                >
+                  ทะเบียนรถ <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  id="licensePlate"
+                  name="licensePlate"
+                  type="text"
+                  value={form.licensePlate}
+                  onChange={handleChange}
+                  maxLength={100}
+                  placeholder="เช่น กข 1234"
+                  required
+                  className={`${inputClass} tabular-nums`}
+                />
+              </div>
+            </div>
+          </FormSection>
+
+          {/* SECTION 2: IMAGES */}
+          <FormSection
+            step="02"
+            icon={<ImagePlus className="h-4 w-4" aria-hidden="true" />}
+            title="รูปภาพยานพาหนะ"
+            description="อัปโหลดได้สูงสุด 10 รูป และคลิกที่รูปเพื่อตั้งเป็นรูปหลัก"
+          >
+            <div className="mb-3 flex items-center justify-end">
+              <span className="rounded-full bg-blue-500/15 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-blue-700 dark:text-blue-300">
+                {images.length}/{MAX_IMAGES} รูป
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={images.length >= MAX_IMAGES || isSubmitting}
+              className="border-border bg-muted/20 group flex w-full flex-col items-center justify-center rounded-2xl border-2 border-dashed px-5 py-7 text-center transition hover:border-blue-500/50 hover:bg-blue-500/5 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <div className="mb-2.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500/15 to-indigo-500/15 text-blue-600 ring-1 ring-inset ring-blue-500/25 transition group-hover:scale-105 dark:text-blue-300">
+                <CloudUpload className="h-6 w-6" aria-hidden="true" />
+              </div>
+
+              <span className="text-foreground text-sm font-bold">
+                คลิกเพื่อเลือกรูปภาพยานพาหนะ
+              </span>
+              <span className="text-muted-foreground mt-1 text-xs">
+                รองรับ JPG, PNG, WebP, AVIF • ขนาดไม่เกิน 10 MB ต่อไฟล์
+              </span>
+            </button>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/avif"
+              multiple
+              hidden
+              onChange={handleImageChange}
+            />
+
+            {images.length > 0 && (
+              <div className="mt-4 grid grid-cols-2 gap-3.5 sm:grid-cols-3">
+                {images.map((image) => {
+                  const isMain = mainImageId === image.id;
+
+                  return (
+                    <div
+                      key={image.id}
+                      className={`bg-card relative overflow-hidden rounded-2xl border-2 transition ${
+                        isMain
+                          ? 'border-blue-600 ring-2 ring-blue-500/20'
+                          : 'border-border/80'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setMainImageId(image.id)}
+                        className="block w-full"
+                      >
+                        <div className="bg-muted/30 relative aspect-[4/3]">
+                          <Image
+                            src={image.preview}
+                            alt={image.file.name}
+                            fill
+                            unoptimized
+                            sizes="(max-width: 640px) 50vw, 220px"
+                            className="object-cover"
+                          />
+                        </div>
+                      </button>
+
+                      {isMain && (
+                        <span className="pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 px-2.5 py-0.5 text-[10px] font-bold text-white shadow">
+                          <Check className="h-3 w-3" />
+                          รูปหลัก
+                        </span>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveImage(image.id)}
+                        aria-label={`ลบรูป ${image.file.name}`}
+                        className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-rose-600 text-white shadow transition hover:bg-rose-700"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+
+                      <div className="flex items-center justify-between gap-2 px-3 py-2">
+                        <span className="text-foreground/90 truncate text-xs font-medium">
+                          {image.file.name}
+                        </span>
+                        {isMain && (
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-blue-600" />
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </FormSection>
+        </div>
+
+        {/* RIGHT STICKY PREVIEW + SAVE */}
+        <aside className="space-y-5 xl:sticky xl:top-24 xl:col-span-4">
+          <div className="border-border/80 bg-card overflow-hidden rounded-3xl border shadow-sm">
+            <div className="bg-muted/30 border-border/70 relative aspect-[16/10] w-full overflow-hidden border-b">
+              {mainImage ? (
+                <Image
+                  src={mainImage.preview}
+                  alt="ตัวอย่างรูปหลัก"
+                  fill
+                  unoptimized
+                  sizes="420px"
+                  className="object-cover"
+                />
+              ) : (
+                <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600/15 to-indigo-600/15 text-blue-600 dark:text-blue-300">
+                    <CarFront className="h-6 w-6" />
+                  </div>
+                  <p className="text-muted-foreground text-xs font-medium">
+                    ยังไม่ได้เลือกรูปภาพหลัก
+                  </p>
+                </div>
+              )}
+
+              <span
+                className={`absolute right-3 top-3 rounded-full px-2.5 py-0.5 text-[10px] font-bold shadow ${
+                  isActive
+                    ? 'bg-emerald-500 text-white'
+                    : 'bg-rose-600 text-white'
+                }`}
+              >
+                {isActive ? '● ใช้งาน' : '● ไม่ใช้งาน'}
+              </span>
+            </div>
+
+            <div className="space-y-4 p-5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1 text-xs font-extrabold text-blue-800 dark:text-blue-200">
+                  <BadgeCheck className="h-4 w-4 text-blue-600" />
+                  สรุปข้อมูลยานพาหนะ
+                </span>
+                {form.carCode.trim() && (
+                  <span className="rounded-md bg-blue-500/15 px-2 py-0.5 text-[11px] font-extrabold tabular-nums text-blue-700 dark:text-blue-300">
+                    {form.carCode.trim()}
+                  </span>
+                )}
+              </div>
+
+              <div className="border-border/70 bg-muted/20 space-y-2 rounded-2xl border p-3.5 text-xs">
+                <PreviewRow label="ยี่ห้อรถ" value={selectedBrandName} />
+                <PreviewRow
+                  label="รุ่นรถ / รุ่นย่อย"
+                  value={form.carBrandSub.trim() || '-'}
+                />
+                <PreviewRow
+                  label="เลขทะเบียน"
+                  value={form.licensePlate.trim() || '-'}
+                />
+                <PreviewRow
+                  label="จำนวนรูปภาพ"
+                  value={`${images.length} รูป`}
+                />
+              </div>
+
+              <div className="border-border/70 bg-muted/20 flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-3">
+                <div>
+                  <p className="text-foreground text-xs font-bold">
+                    สถานะพร้อมใช้งาน
+                  </p>
+                  <p className="text-muted-foreground text-[11px]">
+                    {isActive
+                      ? 'เปิดให้จองและใช้งานในระบบได้'
+                      : 'ปิดการใช้งานชั่วคราว'}
+                  </p>
+                </div>
+
+                <label className="inline-flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className="peer sr-only"
+                    checked={isActive}
+                    onChange={(event) => {
+                      setForm((previous) => ({
+                        ...previous,
+                        status: event.target.checked ? 'active' : 'inactive',
+                      }));
+                    }}
+                  />
+                  <span className="relative h-6 w-11 rounded-full bg-slate-300 transition peer-checked:bg-gradient-to-r peer-checked:from-emerald-500 peer-checked:to-teal-500 dark:bg-slate-700">
+                    <span className="absolute left-1 top-1 h-4 w-4 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-5" />
+                  </span>
+                </label>
+              </div>
+
+              <div className="flex flex-col gap-2.5 pt-1">
+                <button
+                  type="submit"
+                  disabled={isSubmitting || isLoadingBrands}
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 px-6 text-sm font-bold text-white shadow-md shadow-blue-600/25 ring-1 ring-inset ring-white/20 transition-all hover:-translate-y-0.5 hover:from-blue-700 hover:via-indigo-700 hover:to-violet-700 hover:shadow-lg disabled:pointer-events-none disabled:opacity-60"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <LoaderCircle className="h-4 w-4 animate-spin" />
+                      <span>กำลังบันทึกข้อมูล...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save className="h-4 w-4" />
+                      <span>บันทึกข้อมูลยานพาหนะ</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => router.push('/cars')}
+                  disabled={isSubmitting}
+                  className="border-border bg-background text-muted-foreground hover:bg-muted shadow-2xs inline-flex h-10 w-full items-center justify-center rounded-xl border px-5 text-xs font-semibold transition disabled:opacity-50"
+                >
+                  ยกเลิก
+                </button>
+              </div>
+            </div>
+          </div>
+        </aside>
       </form>
     </div>
   );
 }
+
+function FormSection({
+  step,
+  icon,
+  title,
+  description,
+  children,
+}: {
+  step: string;
+  icon: ReactNode;
+  title: string;
+  description: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="border-border/80 bg-card relative overflow-hidden rounded-3xl border p-5 shadow-sm sm:p-6">
+      <div className="mb-5 flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500/15 to-indigo-500/15 text-blue-700 ring-1 ring-inset ring-blue-500/25 dark:text-blue-300">
+            {icon}
+          </div>
+
+          <div>
+            <h2 className="text-foreground text-sm font-extrabold sm:text-base">
+              {title}
+            </h2>
+            <p className="text-muted-foreground mt-0.5 text-xs">
+              {description}
+            </p>
+          </div>
+        </div>
+
+        <span className="border-border bg-muted/60 text-muted-foreground hidden rounded-lg border px-2.5 py-1 text-[11px] font-extrabold tabular-nums sm:inline-block">
+          STEP {step}
+        </span>
+      </div>
+
+      {children}
+    </section>
+  );
+}
+
+function PreviewRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-muted-foreground font-medium">{label}</span>
+      <span
+        title={value}
+        className="text-foreground truncate text-right font-bold tabular-nums"
+      >
+        {value}
+      </span>
+    </div>
+  );
+}
+
+const inputClass =
+  'h-11 w-full rounded-xl border border-border bg-background px-3.5 text-sm font-medium text-foreground shadow-2xs outline-none transition-all placeholder:text-muted-foreground hover:border-blue-500/40 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 disabled:cursor-not-allowed disabled:opacity-60';

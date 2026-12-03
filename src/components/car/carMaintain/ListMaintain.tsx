@@ -2,14 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
+import { toast } from 'react-toastify';
 
 import type { CarMaintainItem } from '@/types/carMaintainType';
 import MaintainHeader from './MaintainHeader';
 import MaintainTable from './MaintainTable';
 import MaintainModal from './MaintainModal';
-import { normalizeDate } from '@/utils/formatters';
-import { toast } from 'react-toastify';
 import MaintainDeleteModal from './MaintainDeleteModal';
+import { normalizeDate } from '@/utils/formatters';
 import api from '@/lib/axios';
 
 type ApiResponse = {
@@ -23,54 +23,82 @@ export default function ListMaintain() {
   const [isLoading, setIsLoading] = useState(true);
 
   const [search, setSearch] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
 
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
+
   const [modalOpen, setModalOpen] = useState(false);
-
   const [editingItem, setEditingItem] = useState<CarMaintainItem | null>(null);
-  const [startDate, setStartDate] = useState('');
 
-  const [endDate, setEndDate] = useState('');
   const [deleteItem, setDeleteItem] = useState<CarMaintainItem | null>(null);
-
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // FETCH
+  // =========================================================
+  // FETCH DATA (รองรับ Silent Background Refresh)
+  // =========================================================
 
-  const fetchMaintain = useCallback(async () => {
+  const fetchMaintain = useCallback(async (silent = false) => {
     try {
-      setIsLoading(true);
+      if (!silent) {
+        setIsLoading(true);
+      }
 
       const response = await api.get<ApiResponse>('/api/cars/car-maintain', {
         params: {
           _t: Date.now(),
+        },
+        headers: {
+          'Cache-Control': 'no-cache',
+          Pragma: 'no-cache',
         },
       });
 
       setData(Array.isArray(response.data?.data) ? response.data.data : []);
     } catch (error) {
       console.error('Load car maintain error:', error);
-      setData([]);
+      if (!silent) {
+        setData([]);
+        toast.error('ไม่สามารถโหลดข้อมูลการซ่อมบำรุงได้');
+      }
     } finally {
-      setIsLoading(false);
+      if (!silent) {
+        setIsLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    void fetchMaintain();
+    void fetchMaintain(false);
+
+    const handleFocus = () => {
+      void fetchMaintain(true);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchMaintain(true);
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, [fetchMaintain]);
 
-  // SEARCH
+  // =========================================================
+  // FILTER (SEARCH + DATE RANGE)
+  // =========================================================
 
   const filtered = useMemo(() => {
     const keyword = search.trim().toLowerCase();
 
     return data.filter((item) => {
-      // ==============================
-      // SEARCH
-      // ==============================
-
       const searchable = [
         item.carCode,
         item.carBrandSub,
@@ -93,10 +121,6 @@ export default function ListMaintain() {
         return false;
       }
 
-      // ==============================
-      // DATE
-      // ==============================
-
       const maintainDate = normalizeDate(item.dateMaintain);
 
       if ((startDate || endDate) && !maintainDate) {
@@ -115,7 +139,9 @@ export default function ListMaintain() {
     });
   }, [data, search, startDate, endDate]);
 
-  // KPI
+  // =========================================================
+  // KPI METRICS
+  // =========================================================
 
   const totalPrice = useMemo(() => {
     return filtered.reduce(
@@ -128,19 +154,21 @@ export default function ListMaintain() {
     return new Set(filtered.map((item) => item.carCode).filter(Boolean)).size;
   }, [filtered]);
 
+  // =========================================================
   // PAGINATION
+  // =========================================================
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
-
-  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
 
   const paginatedData = useMemo(() => {
     const start = (safeCurrentPage - 1) * rowsPerPage;
-
     return filtered.slice(start, start + rowsPerPage);
   }, [filtered, safeCurrentPage, rowsPerPage]);
 
-  // ACTION
+  // =========================================================
+  // HANDLERS
+  // =========================================================
 
   const handleCreate = () => {
     setEditingItem(null);
@@ -171,9 +199,7 @@ export default function ListMaintain() {
       toast.success(response.data?.message || 'ลบข้อมูลซ่อมบำรุงเรียบร้อยแล้ว');
 
       setDeleteItem(null);
-
-      // โหลดข้อมูลใหม่
-      await fetchMaintain();
+      await fetchMaintain(true);
     } catch (error) {
       console.error('Delete maintain error:', error);
 
@@ -195,9 +221,14 @@ export default function ListMaintain() {
   };
 
   return (
-    <div className="space-y-5">
-      {/* HEADER */}
+    <div className="relative mx-auto w-full max-w-[1600px] space-y-6">
+      {/* SUBTLE AMBIENT BACKDROP */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-16 -z-10 mx-auto h-72 max-w-5xl rounded-full bg-gradient-to-r from-amber-500/[0.04] via-orange-500/[0.04] to-rose-500/[0.04] blur-3xl"
+      />
 
+      {/* HEADER + KPI + FILTERS */}
       <MaintainHeader
         search={search}
         startDate={startDate}
@@ -216,13 +247,12 @@ export default function ListMaintain() {
           setCurrentPage(1);
         }}
         onRefresh={() => {
-          void fetchMaintain();
+          void fetchMaintain(false);
         }}
         onCreate={handleCreate}
       />
 
-      {/* TABLE */}
-
+      {/* TABLE + SHARED PAGINATION */}
       <MaintainTable
         data={paginatedData}
         isLoading={isLoading}
@@ -239,14 +269,17 @@ export default function ListMaintain() {
         onDelete={handleDelete}
       />
 
+      {/* CREATE / EDIT MODAL */}
       <MaintainModal
         isOpen={modalOpen}
         editingItem={editingItem}
         onClose={handleCloseModal}
-        onSuccess={() => {
-          void fetchMaintain();
+        onSuccess={async () => {
+          await fetchMaintain(true);
         }}
       />
+
+      {/* DELETE CONFIRMATION MODAL */}
       <MaintainDeleteModal
         isOpen={deleteItem !== null}
         item={deleteItem}

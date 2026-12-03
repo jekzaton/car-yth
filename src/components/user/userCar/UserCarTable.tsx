@@ -1,10 +1,19 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { Database, Loader2, Pencil, Trash2, UserRound } from 'lucide-react';
+import {
+  Database,
+  LoaderCircle,
+  Pencil,
+  SearchX,
+  Shield,
+  Trash2,
+  UserRound,
+} from 'lucide-react';
 
 import TimeAgo from '@/components/common/TimeAgo';
-import { UserCarItem } from '@/types/userCarType';
+import type { UserCarItem } from '@/types/userCarType';
+import TableSkeleton from './TableSkeleton';
 
 type UserCarTableProps = {
   data: UserCarItem[];
@@ -19,64 +28,43 @@ type UserCarTableProps = {
   onDelete: (user: UserCarItem) => void;
 };
 
+const thClass =
+  'border-b border-border/80 bg-gradient-to-b from-muted/90 to-muted/60 px-4 py-3.5 text-left text-xs font-semibold tracking-wide text-muted-foreground backdrop-blur-md';
+
+const tdClass = 'px-4 py-3.5 align-middle';
+
 export default function UserCarTable({
   data,
   isLoading,
-
   currentPage,
   rowsPerPage,
-
   updatingStatusId,
-
   onToggleStatus,
   onDelete,
 }: UserCarTableProps) {
   const router = useRouter();
 
   return (
-    <div className="overflow-x-auto">
-      <table className="min-w-300 w-full">
+    <div className="w-full overflow-x-auto">
+      <table className="w-full min-w-[1120px] border-collapse">
         {/* ================= HEADER ================= */}
-        <thead>
-          <tr className="border-b border-gray-100 bg-gray-50/80 dark:border-white/10 dark:bg-white/5">
-            <th className="w-16 px-5 py-4 text-left text-xs font-semibold text-gray-500">
-              #
-            </th>
-
-            <th className="min-w-64 px-5 py-4 text-left text-xs font-semibold text-gray-500">
-              ผู้ใช้งาน
-            </th>
-
-            <th className="min-w-48 px-5 py-4 text-left text-xs font-semibold text-gray-500">
-              หน่วยงาน
-            </th>
-
-            <th className="min-w-44 px-5 py-4 text-left text-xs font-semibold text-gray-500">
-              ระบบ
-            </th>
-
-            <th className="w-32 px-5 py-4 text-left text-xs font-semibold text-gray-500">
-              สถานะ
-            </th>
-
-            <th className="w-32 px-5 py-4 text-left text-xs font-semibold text-gray-500">
-              สิทธิ์
-            </th>
-
-            <th className="w-40 px-5 py-4 text-left text-xs font-semibold text-gray-500">
-              อัปเดต
-            </th>
-
-            <th className="w-44 px-5 py-4 text-left text-xs font-semibold text-gray-500">
-              จัดการ
-            </th>
+        <thead className="sticky top-0 z-10 shadow-[0_1px_0_0_var(--border)]">
+          <tr>
+            <th className={`${thClass} w-14 text-center`}>#</th>
+            <th className={`${thClass} min-w-60`}>ผู้ใช้งาน / ตำแหน่ง</th>
+            <th className={`${thClass} min-w-44`}>หน่วยงาน</th>
+            <th className={`${thClass} min-w-44`}>ระบบที่ดูแล</th>
+            <th className={`${thClass} w-32`}>สถานะ</th>
+            <th className={`${thClass} w-28`}>ระดับสิทธิ์</th>
+            <th className={`${thClass} w-36`}>อัปเดตล่าสุด</th>
+            <th className={`${thClass} w-36 text-right`}>จัดการ</th>
           </tr>
         </thead>
 
         {/* ================= BODY ================= */}
-        <tbody className="divide-y divide-gray-100 dark:divide-white/5">
+        <tbody className="divide-border/70 divide-y">
           {isLoading ? (
-            <LoadingRow />
+            <TableSkeleton rows={Math.min(rowsPerPage, 5)} />
           ) : data.length === 0 ? (
             <EmptyRow />
           ) : (
@@ -121,33 +109,42 @@ function UserRow({
   onDelete,
 }: UserRowProps) {
   const isActive = user.status === 'active';
-  //   console.log('userRow', user);
+  const fullName =
+    `${user.prefix ?? ''} ${user.firstName ?? ''} ${user.lastName ?? ''}`.trim();
 
   return (
-    <tr className="transition-colors hover:bg-blue-50/40 dark:hover:bg-white/5">
+    <tr className="group transition-colors duration-150 hover:bg-gradient-to-r hover:from-blue-500/[0.04] hover:via-indigo-500/[0.02] hover:to-transparent">
       {/* NUMBER */}
-      <td className="px-5 py-4 text-sm text-gray-500">{rowNumber}</td>
+      <td className={`${tdClass} text-center`}>
+        <span className="border-border/60 bg-muted/60 text-muted-foreground inline-flex h-7 min-w-7 items-center justify-center rounded-lg border px-1.5 text-xs font-semibold tabular-nums transition-colors group-hover:border-blue-500/35 group-hover:bg-blue-500/10 group-hover:text-blue-700 dark:group-hover:text-blue-300">
+          {rowNumber}
+        </span>
+      </td>
 
       {/* USER */}
-      <td className="px-5 py-4">
+      <td className={tdClass}>
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300">
-            <UserRound className="h-5 w-5" />
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500/15 to-indigo-500/15 text-blue-700 ring-1 ring-inset ring-blue-500/25 dark:text-blue-300">
+            <UserRound className="h-5 w-5" aria-hidden="true" />
           </div>
 
           <div className="min-w-0">
-            <p className="whitespace-nowrap font-medium text-gray-900 dark:text-white">
-              {user.prefix} {user.firstName} {user.lastName}
+            <p
+              className="text-foreground truncate text-sm font-bold"
+              title={fullName}
+            >
+              {fullName || '-'}
             </p>
 
-            <p className="mt-0.5 whitespace-nowrap text-xs text-gray-500 dark:text-gray-400">
-              <span className="text-gray-400">ตำแหน่ง :</span>{' '}
-              {user.positionName || '-'}
+            <p className="text-muted-foreground mt-0.5 truncate text-xs">
+              ตำแหน่ง:{' '}
+              <span className="font-medium">{user.positionName || '-'}</span>
             </p>
 
             {user.userCode && (
-              <p className="mt-0.5 text-[10px] text-gray-400">
-                รหัสผู้ใช้งาน : {user.userCode}
+              <p className="text-muted-foreground mt-0.5 text-[10px] tabular-nums">
+                รหัสผู้ใช้งาน:{' '}
+                <span className="font-semibold">{user.userCode}</span>
               </p>
             )}
           </div>
@@ -155,106 +152,116 @@ function UserRow({
       </td>
 
       {/* DEPARTMENT */}
-      <td className="px-5 py-4 text-sm text-gray-600 dark:text-gray-300">
-        {user.departmentName || '-'}
+      <td className={tdClass}>
+        <span className="text-foreground/90 line-clamp-2 text-xs font-medium">
+          {user.departmentName || '-'}
+        </span>
       </td>
 
       {/* SYSTEM */}
-      <td className="px-5 py-4">
-        <div className="inline-flex items-center gap-2 rounded-xl bg-sky-50 px-3 py-2 text-sm font-medium text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">
-          <Database className="h-4 w-4 shrink-0" />
-
+      <td className={tdClass}>
+        <span className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/25 bg-gradient-to-r from-sky-500/10 to-blue-500/10 px-2.5 py-1 text-xs font-semibold text-sky-800 dark:border-sky-400/25 dark:text-sky-200">
+          <Database
+            className="h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-400"
+            aria-hidden="true"
+          />
           <span className="whitespace-nowrap">
             {user.systemName || 'ไม่กำหนด'}
           </span>
-        </div>
+        </span>
       </td>
 
       {/* STATUS */}
-      <td className="px-5 py-4">
-        <button
-          type="button"
-          onClick={onToggleStatus}
-          disabled={isUpdating}
-          className="inline-flex items-center gap-2 disabled:cursor-wait disabled:opacity-70"
-          role="switch"
-          aria-checked={isActive}
-          aria-label={isActive ? 'ปิดการใช้งานบัญชี' : 'เปิดการใช้งานบัญชี'}
-        >
-          <span
-            className={`relative inline-flex h-7 w-12 shrink-0 rounded-full transition-colors duration-300 ${
-              isActive ? 'bg-green-500' : 'bg-gray-300 dark:bg-gray-700'
-            }`}
+      <td className={tdClass}>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onToggleStatus}
+            disabled={isUpdating}
+            className="inline-flex items-center gap-2 disabled:cursor-wait disabled:opacity-70"
+            role="switch"
+            aria-checked={isActive}
+            aria-label={isActive ? 'ปิดการใช้งานบัญชี' : 'เปิดการใช้งานบัญชี'}
           >
             <span
-              className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow-md transition-transform duration-300 ${
-                isActive ? 'translate-x-6' : 'translate-x-1'
+              className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors duration-300 ${
+                isActive
+                  ? 'shadow-2xs bg-gradient-to-r from-emerald-500 to-teal-500 shadow-emerald-500/25'
+                  : 'bg-slate-300 dark:bg-slate-700'
               }`}
-            />
-          </span>
+            >
+              <span
+                className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-300 ${
+                  isActive ? 'translate-x-5.5' : 'translate-x-0.5'
+                }`}
+              />
+            </span>
+          </button>
 
-          {isUpdating && (
-            <Loader2 className="h-4 w-4 animate-spin text-blue-500" />
+          {isUpdating ? (
+            <LoaderCircle className="h-3.5 w-3.5 animate-spin text-blue-600" />
+          ) : (
+            <span
+              className={`text-[11px] font-semibold ${
+                isActive
+                  ? 'text-emerald-700 dark:text-emerald-300'
+                  : 'text-muted-foreground'
+              }`}
+            >
+              {isActive ? 'ใช้งาน' : 'ปิดใช้งาน'}
+            </span>
           )}
-        </button>
+        </div>
       </td>
 
       {/* ROLE */}
-      <td className="px-5 py-4">
-        <span className="inline-flex whitespace-nowrap rounded-full bg-purple-50 px-3 py-1 text-xs font-medium text-purple-700 dark:bg-purple-500/10 dark:text-purple-300">
+      <td className={tdClass}>
+        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-violet-500/25 bg-gradient-to-r from-violet-500/15 to-purple-500/15 px-2.5 py-0.5 text-[11px] font-bold text-violet-800 dark:text-violet-200">
+          <Shield className="h-3 w-3" aria-hidden="true" />
           {user.statusLevel}
         </span>
       </td>
 
       {/* UPDATED */}
-      <td className="px-5 py-4">
+      <td className={tdClass}>
         {user.updatedAt ? (
           <TimeAgo
             value={user.updatedAt}
-            className="whitespace-nowrap rounded-full bg-purple-50 px-3 py-1 text-xs font-medium text-purple-700 dark:bg-purple-500/10 dark:text-purple-300"
+            className="inline-flex whitespace-nowrap rounded-lg border border-indigo-500/20 bg-indigo-500/10 px-2.5 py-1 text-[11px] font-semibold text-indigo-800 dark:text-indigo-200"
           />
         ) : (
-          <span className="text-xs text-gray-400">-</span>
+          <span className="text-muted-foreground text-xs">-</span>
         )}
       </td>
 
       {/* ACTION */}
-      <td className="px-5 py-4">
-        <div className="flex items-center gap-2">
+      <td className={tdClass}>
+        <div className="flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={onEdit}
-            className="group/btn inline-flex items-center gap-1 rounded-lg border border-blue-100 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-600 shadow-sm transition hover:border-blue-200 hover:bg-blue-100 dark:border-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300"
+            className="group/btn inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-blue-500/25 bg-gradient-to-r from-blue-500/10 to-indigo-500/10 px-3 text-xs font-semibold text-blue-800 transition-all hover:border-blue-500/45 hover:from-blue-500/20 hover:to-indigo-500/20 dark:border-blue-400/25 dark:text-blue-200"
           >
-            <Pencil className="h-3.5 w-3.5 transition group-hover/btn:rotate-12" />
+            <Pencil
+              className="h-3.5 w-3.5 transition-transform group-hover/btn:rotate-6"
+              aria-hidden="true"
+            />
             แก้ไข
           </button>
 
           <button
             type="button"
             onClick={onDelete}
-            className="group/btn inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 shadow-sm transition hover:-translate-y-0.5 hover:border-red-300 hover:bg-red-100 active:scale-95 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300"
+            title="ลบผู้ใช้งาน"
+            aria-label="ลบผู้ใช้งาน"
+            className="group/btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-rose-500/25 bg-rose-500/10 text-rose-600 transition-all hover:border-rose-500/45 hover:bg-rose-500/20 dark:text-rose-400"
           >
-            <Trash2 className="h-3.5 w-3.5 transition group-hover/btn:scale-110" />
-            ลบ
+            <Trash2
+              className="h-3.5 w-3.5 transition-transform group-hover/btn:scale-110"
+              aria-hidden="true"
+            />
           </button>
         </div>
-      </td>
-    </tr>
-  );
-}
-
-/* =========================================================
-   LOADING
-========================================================= */
-
-function LoadingRow() {
-  return (
-    <tr>
-      <td colSpan={8} className="px-5 py-12 text-center">
-        <Loader2 className="mx-auto h-6 w-6 animate-spin text-blue-600" />
-
-        <p className="mt-2 text-sm text-gray-500">กำลังโหลดข้อมูล...</p>
       </td>
     </tr>
   );
@@ -267,17 +274,17 @@ function LoadingRow() {
 function EmptyRow() {
   return (
     <tr>
-      <td colSpan={8} className="px-5 py-12 text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-gray-100 text-gray-400 dark:bg-white/5">
-          <UserRound className="h-5 w-5" />
+      <td colSpan={8} className="px-5 py-16 text-center">
+        <div className="h-13 w-13 mx-auto mb-3 flex items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500/15 to-indigo-500/15 text-blue-600 ring-1 ring-inset ring-blue-500/25 dark:text-blue-400">
+          <SearchX className="h-6 w-6" aria-hidden="true" />
         </div>
 
-        <p className="mt-3 text-sm font-medium text-gray-600 dark:text-gray-300">
-          ไม่พบข้อมูลผู้ใช้งาน
+        <p className="text-foreground text-sm font-semibold">
+          ไม่พบข้อมูลผู้ใช้งานคนขับรถ
         </p>
 
-        <p className="mt-1 text-xs text-gray-400">
-          ลองเปลี่ยนคำค้นหาหรือตัวกรองสถานะ
+        <p className="text-muted-foreground mt-1 text-xs">
+          ลองเปลี่ยนคำค้นหาหรือตัวกรองสถานะใหม่อีกครั้ง
         </p>
       </td>
     </tr>

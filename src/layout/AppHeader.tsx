@@ -1,10 +1,12 @@
 'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
+
 import { ThemeToggleButton } from '@/components/common/ThemeToggleButton';
 import UserDropdown from '@/components/header/UserDropdown';
 import { useSidebar } from '@/context/SidebarContext';
-import Image from 'next/image';
-import Link from 'next/link';
-import React, { useState, useEffect, useRef } from 'react';
 
 const AppHeader: React.FC = () => {
   const [isApplicationMenuOpen, setApplicationMenuOpen] = useState(false);
@@ -22,6 +24,7 @@ const AppHeader: React.FC = () => {
   const toggleApplicationMenu = () => {
     setApplicationMenuOpen((current) => !current);
   };
+
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -39,19 +42,26 @@ const AppHeader: React.FC = () => {
     };
   }, []);
 
+  const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
+
   return (
-    <header className="supports-backdrop-filter:bg-white/80 dark:supports-backdrop-filter:bg-gray-900/80 sticky top-0 z-40 w-full border-b border-gray-200/80 bg-white/95 backdrop-blur dark:border-gray-800 dark:bg-gray-900/95">
-      <div className="lg:min-h-18 mx-auto flex min-h-16 w-full items-center justify-between gap-3 px-3 sm:px-4 lg:px-5 xl:px-6">
+    <header className="border-border/80 bg-card/90 supports-backdrop-filter:bg-card/80 sticky top-0 z-40 w-full border-b backdrop-blur-md">
+      {/* SUBTLE TOP ACCENT LINE */}
+      <div
+        aria-hidden="true"
+        className="h-0.5 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600"
+      />
+
+      <div className="lg:min-h-18 mx-auto flex min-h-16 w-full items-center justify-between gap-3 px-3 sm:px-4 lg:px-6">
         {/* =====================================================
-          LEFT
-      ===================================================== */}
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          {/* SIDEBAR TOGGLE */}
+          LEFT: SIDEBAR TOGGLE + MOBILE LOGO
+        ====================================================== */}
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <button
             type="button"
             onClick={handleToggle}
-            aria-label="Toggle Sidebar"
-            className="group flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-500 shadow-sm transition-all hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600 sm:h-11 sm:w-11 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:border-blue-500/30 dark:hover:bg-blue-500/10 dark:hover:text-blue-300"
+            aria-label="สลับแถบเมนูด้านข้าง"
+            className="border-border/80 bg-background text-muted-foreground shadow-2xs hover:from-blue-500/12 hover:to-indigo-500/12 group flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-all duration-150 hover:border-blue-500/40 hover:bg-gradient-to-r hover:text-blue-700 sm:h-11 sm:w-11 dark:hover:text-blue-300"
           >
             {isMobileOpen ? (
               <svg
@@ -60,6 +70,7 @@ const AppHeader: React.FC = () => {
                 viewBox="0 0 24 24"
                 fill="none"
                 xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
               >
                 <path
                   fillRule="evenodd"
@@ -75,11 +86,12 @@ const AppHeader: React.FC = () => {
                 viewBox="0 0 16 12"
                 fill="none"
                 xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
               >
                 <path
                   fillRule="evenodd"
                   clipRule="evenodd"
-                  d="M0.583252 1C0.583252 0.585788 0.919038 0.25 1.33325 0.25H14.6666C15.0808 0.25 15.4166 0.585786 15.4166 1C15.4166 1.41421 15.0808 1.75 14.6666 1.75L1.33325 1.75C0.919038 1.75 0.583252 1.41422 0.583252 1ZM0.583252 11C0.583252 10.5858 0.919038 10.25 1.33325 10.25L14.6666 10.25C15.0808 10.25 15.4166 10.5858 15.4166 11C15.4166 11.4142 15.0808 11.75 14.6666 11.75L1.33325 11.75C0.919038 11.75 0.583252 11.4142 0.583252 11ZM1.33325 5.25C0.919038 5.25 0.583252 5.58579 0.583252 6C0.583252 6.41421 0.919038 6.75 1.33325 6.75L7.99992 6.75C8.41413 6.75 8.74992 6.41421 8.74992 6C8.74992 5.58579 8.41413 5.25 7.99992 5.25L1.33325 5.25Z"
+                  d="M0.583252 1C0.583252 0.585788 0.919038 0.25 1.33325 0.25H14.6666C15.0808 0.25 15.4166 0.585786 15.4166 1C15.4166 1.41421 15.0808 1.75 14.6666 1.75L1.33325 1.75C0.919038 1.75 0.583252 1.41422 0.583252 1ZM0.583252 11C0.583252 10.5858 0.919038 10.25 1.33325 10.25H14.6666C15.0808 10.25 15.4166 10.5858 15.4166 11C15.4166 11.4142 15.0808 11.75 14.6666 11.75L1.33325 11.75C0.919038 11.75 0.583252 11.4142 0.583252 11ZM1.33325 5.25C0.919038 5.25 0.583252 5.58579 0.583252 6C0.583252 6.41421 0.919038 6.75 1.33325 6.75L7.99992 6.75C8.41413 6.75 8.74992 6.41421 8.74992 6C8.74992 5.58579 8.41413 5.25 7.99992 5.25L1.33325 5.25Z"
                   fill="currentColor"
                 />
               </svg>
@@ -91,8 +103,8 @@ const AppHeader: React.FC = () => {
             <Image
               width={154}
               height={32}
-              className="max-w-33.75 sm:max-w-38.5 h-7 w-auto object-contain sm:h-8 dark:hidden"
-              src={`${process.env.NEXT_PUBLIC_BASE_PATH}/images/logo/logo.svg`}
+              className="h-7 w-auto max-w-36 object-contain sm:h-8 sm:max-w-40 dark:hidden"
+              src={`${basePath}/images/logo/logo.svg`}
               alt="CAR-YTH"
               priority
             />
@@ -100,8 +112,8 @@ const AppHeader: React.FC = () => {
             <Image
               width={154}
               height={32}
-              className="max-w-33.75 sm:max-w-38.5 hidden h-7 w-auto object-contain sm:h-8 dark:block"
-              src={`${process.env.NEXT_PUBLIC_BASE_PATH}/images/logo/logo-dark.svg`}
+              className="hidden h-7 w-auto max-w-36 object-contain sm:h-8 sm:max-w-40 dark:block"
+              src={`${basePath}/images/logo/logo-dark.svg`}
               alt="CAR-YTH"
               priority
             />
@@ -109,24 +121,25 @@ const AppHeader: React.FC = () => {
         </div>
 
         {/* =====================================================
-          RIGHT DESKTOP
-      ===================================================== */}
-        <div className="hidden items-center gap-2 lg:flex">
+          RIGHT DESKTOP: THEME + USER DROPDOWN
+        ====================================================== */}
+        <div className="hidden items-center gap-2.5 lg:flex">
           <ThemeToggleButton />
 
-          <div className="mx-1 h-8 w-px bg-gray-200 dark:bg-gray-700" />
+          <div className="bg-border/80 mx-1 h-7 w-px" />
 
           <UserDropdown />
         </div>
 
         {/* =====================================================
-          MOBILE ACTION
-      ===================================================== */}
+          MOBILE ACTION BUTTON
+        ====================================================== */}
         <button
           type="button"
           onClick={toggleApplicationMenu}
           aria-label="เปิดเมนูผู้ใช้"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-transparent text-gray-600 transition hover:bg-gray-100 lg:hidden dark:text-gray-300 dark:hover:bg-gray-800"
+          aria-expanded={isApplicationMenuOpen}
+          className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-transparent transition lg:hidden"
         >
           <svg
             width="22"
@@ -134,6 +147,7 @@ const AppHeader: React.FC = () => {
             viewBox="0 0 24 24"
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
           >
             <path
               fillRule="evenodd"
@@ -147,9 +161,9 @@ const AppHeader: React.FC = () => {
 
       {/* =====================================================
         MOBILE USER MENU
-    ===================================================== */}
+      ====================================================== */}
       <div
-        className={`overflow-hidden border-t border-gray-100 bg-white transition-all duration-200 lg:hidden dark:border-gray-800 dark:bg-gray-900 ${
+        className={`border-border/80 bg-card overflow-hidden border-t transition-all duration-200 lg:hidden ${
           isApplicationMenuOpen
             ? 'max-h-32 opacity-100'
             : 'max-h-0 border-t-0 opacity-0'

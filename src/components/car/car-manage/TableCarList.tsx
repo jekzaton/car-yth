@@ -3,7 +3,6 @@
 import axios from 'axios';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { toast } from 'react-toastify';
 
 import CarListHeader from './CarListHeader';
@@ -15,27 +14,36 @@ import api from '@/lib/axios';
 
 export type BookingStatus = 'pending' | 'approved' | 'cancelled';
 
+type BookingListItem = CarBookingItem & {
+  departmentName?: string | null;
+  departmentPhone?: string | null;
+  driverName?: string | null;
+  driverPhone?: string | null;
+  carName?: string | null;
+  carBrandName?: string | null;
+};
+
 export default function TableCarList() {
   const router = useRouter();
 
-  const [bookings, setBookings] = useState<CarBookingItem[]>([]);
+  const [bookings, setBookings] = useState<BookingListItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const [search, setSearch] = useState('');
-
   const [statusFilter, setStatusFilter] = useState<'all' | BookingStatus>(
     'all',
   );
-
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
 
   const [currentPage, setCurrentPage] = useState(1);
-  const [rowsPerPage, setRowsPerPage] = useState(5);
+  const [rowsPerPage, setRowsPerPage] = useState(10);
 
-  const fetchBookings = useCallback(async () => {
+  const fetchBookings = useCallback(async (silent = false) => {
     try {
-      setIsLoading(true);
+      if (!silent) {
+        setIsLoading(true);
+      }
 
       const response = await api.get('/api/car-bookings/list', {
         params: {
@@ -47,40 +55,41 @@ export default function TableCarList() {
         },
       });
 
-      const items: CarBookingItem[] = Array.isArray(response.data?.data)
+      const items: BookingListItem[] = Array.isArray(response.data?.data)
         ? response.data.data
         : [];
 
       setBookings(items);
     } catch (error) {
       console.error('โหลดรายการจองรถไม่สำเร็จ:', error);
-
-      setBookings([]);
+      if (!silent) {
+        setBookings([]);
+      }
     } finally {
-      setIsLoading(false);
+      if (!silent) {
+        setIsLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    fetchBookings();
+    void fetchBookings(false);
 
     const handleFocus = () => {
-      fetchBookings();
+      void fetchBookings(true);
     };
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        fetchBookings();
+        void fetchBookings(true);
       }
     };
 
     window.addEventListener('focus', handleFocus);
-
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       window.removeEventListener('focus', handleFocus);
-
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [fetchBookings]);
@@ -94,13 +103,9 @@ export default function TableCarList() {
       if (!currentBooking) return;
 
       const oldDriver = currentBooking.cUCode ?? '';
+      if (oldDriver === userCode) return;
 
-      // ถ้าเลือกคนเดิม ไม่ต้องยิง API
-      if (oldDriver === userCode) {
-        return;
-      }
-
-      // optimistic update
+      // Optimistic UI update
       setBookings((prev) =>
         prev.map((item) =>
           item.bookingId === bookingId
@@ -123,13 +128,16 @@ export default function TableCarList() {
         toast.success(
           response.data?.message ||
             (userCode
-              ? 'บันทึกคนขับรถเรียบร้อยแล้ว'
-              : 'ยกเลิกคนขับรถเรียบร้อยแล้ว'),
+              ? 'บันทึกพนักงานขับรถเรียบร้อยแล้ว'
+              : 'ยกเลิกพนักงานขับรถเรียบร้อยแล้ว'),
         );
+
+        // อัปเดตชื่อและเบอร์โทรคนขับล่าสุดแบบเงียบๆ
+        void fetchBookings(true);
       } catch (error) {
         console.error('บันทึกคนขับรถไม่สำเร็จ:', error);
 
-        // rollback
+        // Rollback
         setBookings((prev) =>
           prev.map((item) =>
             item.bookingId === bookingId
@@ -145,22 +153,21 @@ export default function TableCarList() {
           if (error.response?.status === 409) {
             toast.warning(
               error.response.data?.message ||
-                'คนขับรถมีรายการเดินทางในช่วงเวลานี้แล้ว',
+                'พนักงานขับรถมีรายการเดินทางในช่วงเวลานี้แล้ว',
             );
             return;
           }
 
           toast.error(
-            error.response?.data?.message || 'ไม่สามารถบันทึกคนขับรถได้',
+            error.response?.data?.message || 'ไม่สามารถบันทึกพนักงานขับรถได้',
           );
-
           return;
         }
 
-        toast.error('ไม่สามารถบันทึกคนขับรถได้');
+        toast.error('ไม่สามารถบันทึกพนักงานขับรถได้');
       }
     },
-    [bookings],
+    [bookings, fetchBookings],
   );
 
   const handleStatusChange = useCallback(
@@ -172,12 +179,9 @@ export default function TableCarList() {
       if (!currentBooking) return;
 
       const oldStatus = currentBooking.status;
+      if (oldStatus === status) return;
 
-      if (oldStatus === status) {
-        return;
-      }
-
-      // เปลี่ยนหน้าจอทันที
+      // Optimistic UI update
       setBookings((prev) =>
         prev.map((item) =>
           item.bookingId === bookingId
@@ -194,11 +198,11 @@ export default function TableCarList() {
           status,
         });
 
-        toast.success('เปลี่ยนสถานะเรียบร้อยแล้ว');
+        toast.success('เปลี่ยนสถานะการจองเรียบร้อยแล้ว');
       } catch (error) {
         console.error('เปลี่ยนสถานะไม่สำเร็จ:', error);
 
-        // rollback เมื่อ API error
+        // Rollback
         setBookings((prev) =>
           prev.map((item) =>
             item.bookingId === bookingId
@@ -219,27 +223,16 @@ export default function TableCarList() {
   const dateFilteredBookings = useMemo(() => {
     return bookings.filter((item) => {
       const bookingDate = normalizeDate(item.startDate);
+      if (!bookingDate) return false;
 
-      if (!bookingDate) {
-        return false;
-      }
-
-      // ไม่ได้เลือกวันที่
-      if (!dateFrom && !dateTo) {
-        return true;
-      }
-
-      // เลือกวันที่เริ่ม + วันที่สิ้นสุด
       if (dateFrom && dateTo) {
         return bookingDate >= dateFrom && bookingDate <= dateTo;
       }
 
-      // เลือกเฉพาะวันที่เริ่ม
       if (dateFrom) {
         return bookingDate >= dateFrom;
       }
 
-      // เลือกเฉพาะวันที่สิ้นสุด
       if (dateTo) {
         return bookingDate <= dateTo;
       }
@@ -253,11 +246,14 @@ export default function TableCarList() {
 
     return dateFilteredBookings.filter((item) => {
       const searchableValues = [
+        item.bookingId,
         item.bookingName,
         item.userCode,
+        item.departmentName,
         item.carCode,
-        item.carBrandSub,
+        item.carName,
         item.carBrand,
+        item.carBrandName,
         item.licensePlate,
         item.typeName,
         item.subject,
@@ -265,6 +261,7 @@ export default function TableCarList() {
         item.telDep,
         item.phone,
         item.cUCode,
+        item.driverName,
       ];
 
       const matchesSearch =
@@ -287,6 +284,14 @@ export default function TableCarList() {
     Math.ceil(filteredBookings.length / rowsPerPage),
   );
 
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
   const totalByDate = dateFilteredBookings.length;
 
   const pendingCount = useMemo(
@@ -307,18 +312,11 @@ export default function TableCarList() {
     [dateFilteredBookings],
   );
 
-  const data = useMemo(() => {
-    const start = (currentPage - 1) * rowsPerPage;
-    const end = start + rowsPerPage;
+  const paginatedData = useMemo(() => {
+    const start = (safeCurrentPage - 1) * rowsPerPage;
+    return filteredBookings.slice(start, start + rowsPerPage);
+  }, [filteredBookings, safeCurrentPage, rowsPerPage]);
 
-    return filteredBookings.slice(start, end);
-  }, [filteredBookings, currentPage, rowsPerPage]);
-
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages]);
   return (
     <div className="space-y-5">
       <CarListHeader
@@ -355,86 +353,20 @@ export default function TableCarList() {
         onCreate={() => router.push('/bookingCar')}
       />
 
-      {/* ================= TABLE ================= */}
-
       <CarBookingTable
-        data={data}
+        data={paginatedData}
         isLoading={isLoading}
-        currentPage={currentPage}
+        currentPage={safeCurrentPage}
         rowsPerPage={rowsPerPage}
+        totalItems={filteredBookings.length}
+        onPageChange={setCurrentPage}
+        onRowsPerPageChange={(rows) => {
+          setRowsPerPage(rows);
+          setCurrentPage(1);
+        }}
         onDriverChange={handleDriverChange}
         onStatusChange={handleStatusChange}
       />
-
-      {/* ================= PAGINATION ================= */}
-
-      {!isLoading && filteredBookings.length > 0 && (
-        <div className="flex flex-col gap-4 rounded-xl border border-white/10 bg-white/60 px-4 py-3 shadow-sm backdrop-blur sm:flex-row sm:items-center sm:justify-between dark:bg-white/5">
-          {/* ROWS */}
-
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-gray-500">แสดง</span>
-
-            <div className="relative">
-              <select
-                value={rowsPerPage}
-                onChange={(e) => {
-                  setRowsPerPage(Number(e.target.value));
-
-                  setCurrentPage(1);
-                }}
-                className="appearance-none rounded-lg border border-gray-200 bg-white px-3 py-2 pr-8 text-sm font-medium text-gray-700 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 dark:border-white/10 dark:bg-white/5 dark:text-white"
-              >
-                {[5, 10, 20, 50].map((number) => (
-                  <option key={number} value={number}>
-                    {number}
-                  </option>
-                ))}
-              </select>
-
-              <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">
-                ▼
-              </span>
-            </div>
-
-            <span className="text-xs text-gray-500">รายการ</span>
-          </div>
-
-          {/* PAGE */}
-
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-              disabled={currentPage === 1}
-              className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white/70 px-3 py-1.5 text-sm text-gray-700 shadow-sm transition hover:border-blue-300 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:bg-white/5 dark:text-white"
-            >
-              <ArrowLeft size={16} />
-              ก่อนหน้า
-            </button>
-
-            <div className="rounded-lg bg-white/60 px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm dark:bg-white/5 dark:text-white">
-              <span className="text-blue-600">{currentPage}</span>
-
-              <span className="mx-1 text-gray-400">/</span>
-
-              {totalPages}
-            </div>
-
-            <button
-              type="button"
-              onClick={() =>
-                setCurrentPage((page) => Math.min(totalPages, page + 1))
-              }
-              disabled={currentPage >= totalPages}
-              className="bg-linear-to-r inline-flex items-center gap-1 rounded-lg from-blue-500 via-blue-600 to-indigo-600 px-3 py-1.5 text-sm font-medium text-white shadow-md transition hover:-translate-y-0.5 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              ถัดไป
-              <ArrowRight size={16} />
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

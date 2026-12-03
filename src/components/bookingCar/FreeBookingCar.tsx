@@ -1,8 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import { CarFront, Check, Loader2, Search, X } from 'lucide-react';
-
+import { CarFront, Check, LoaderCircle, Search, X } from 'lucide-react';
 import {
   Controller,
   type Control,
@@ -12,8 +11,8 @@ import {
 
 import FormField from '@/components/form/FormField';
 import type { BookingForm } from '@/types/bookingCarType';
-import { CarItem } from '@/types/carType';
-import { TypeCar } from '@/types/carType';
+import type { CarItem, TypeCar } from '@/types/carType';
+import { getImageUrl } from '@/lib/image';
 
 type FreeBookingCarProps = {
   control: Control<BookingForm>;
@@ -38,34 +37,28 @@ export default function FreeBookingCar({
   control,
   errors,
   setValue,
-
   typeCars,
-
   availableCars,
   filteredCars,
-
   loadingCars,
   hasCheckedCars,
-
   selectedCarCode,
   carSearch,
-
   onCarSearchChange,
 }: FreeBookingCarProps) {
   return (
     <div className="space-y-5">
       {/* =====================================================
-        CAR TYPE
-    ===================================================== */}
+          CAR TYPE SELECTOR
+      ====================================================== */}
       <div>
         <div className="mb-3 flex items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
-              ประเภทรถ
+            <h3 className="text-foreground text-xs font-extrabold sm:text-sm">
+              ประเภทรถ <span className="text-rose-500">*</span>
             </h3>
-
-            <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
-              เลือกประเภทของรถที่ต้องการใช้งาน
+            <p className="text-muted-foreground mt-0.5 text-[11px]">
+              เลือกประเภทของยานพาหนะที่ต้องการจองใช้งาน
             </p>
           </div>
         </div>
@@ -77,10 +70,12 @@ export default function FreeBookingCar({
             render={({ field }) => (
               <>
                 {typeCars.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-5 text-center dark:border-gray-700 dark:bg-gray-800/50">
-                    <CarFront className="mx-auto h-6 w-6 text-gray-300 dark:text-gray-600" />
-
-                    <p className="mt-2 text-xs font-medium text-gray-500">
+                  <div className="border-border bg-muted/25 rounded-2xl border border-dashed px-4 py-5 text-center">
+                    <CarFront
+                      className="text-muted-foreground/60 mx-auto h-6 w-6"
+                      aria-hidden="true"
+                    />
+                    <p className="text-muted-foreground mt-2 text-xs font-medium">
                       ไม่พบข้อมูลประเภทรถ
                     </p>
                   </div>
@@ -95,35 +90,34 @@ export default function FreeBookingCar({
                           type="button"
                           onClick={() => {
                             field.onChange(String(item.typeCarId));
-
                             setValue('carCode', '', {
                               shouldDirty: true,
                               shouldValidate: true,
                             });
                           }}
-                          className={`min-h-14.5 relative flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-all ${
+                          className={`relative flex min-h-14 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-all duration-150 ${
                             selected
-                              ? 'border-blue-500 bg-blue-50 text-blue-700 shadow-sm ring-2 ring-blue-500/10 dark:bg-blue-500/10 dark:text-blue-300'
-                              : 'border-gray-200 bg-white text-gray-600 hover:border-blue-300 hover:bg-blue-50/40 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300'
+                              ? 'shadow-xs border-blue-600 bg-gradient-to-r from-blue-500/15 via-indigo-500/10 to-violet-500/10 text-blue-800 ring-2 ring-blue-500/20 dark:text-blue-200'
+                              : 'border-border bg-background text-foreground hover:border-blue-500/40 hover:bg-blue-500/[0.04]'
                           }`}
                         >
                           <span
-                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ${
                               selected
-                                ? 'bg-blue-600 text-white'
-                                : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-300'
+                                ? 'shadow-2xs bg-gradient-to-br from-blue-600 to-indigo-600 text-white'
+                                : 'bg-muted text-muted-foreground'
                             }`}
                           >
-                            <CarFront className="h-4 w-4" />
+                            <CarFront className="h-4 w-4" aria-hidden="true" />
                           </span>
 
-                          <span className="min-w-0 flex-1 truncate text-xs font-semibold">
+                          <span className="min-w-0 flex-1 truncate text-xs font-bold">
                             {item.typeName}
                           </span>
 
                           {selected && (
-                            <span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-white">
-                              <Check className="h-3 w-3" />
+                            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white">
+                              <Check className="h-3 w-3" aria-hidden="true" />
                             </span>
                           )}
                         </button>
@@ -137,61 +131,60 @@ export default function FreeBookingCar({
         </FormField>
       </div>
 
-      {/* =====================================================
-        DIVIDER
-    ===================================================== */}
-      <div className="border-t border-gray-100 dark:border-gray-800" />
+      <div className="border-border/70 border-t" />
 
       {/* =====================================================
-        AVAILABLE CARS HEADER
-    ===================================================== */}
+          AVAILABLE CARS HEADER
+      ====================================================== */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-300">
-            <CarFront className="h-4 w-4" />
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500/15 to-indigo-500/15 text-blue-700 ring-1 ring-inset ring-blue-500/25 dark:text-blue-300">
+            <CarFront className="h-4 w-4" aria-hidden="true" />
           </span>
 
           <div>
-            <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
-              รถที่ว่าง
+            <h3 className="text-foreground text-xs font-extrabold sm:text-sm">
+              รถที่ว่างในช่วงเวลาที่เลือก
             </h3>
-
-            <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
-              เลือกรถที่เหมาะกับการเดินทาง
+            <p className="text-muted-foreground mt-0.5 text-[11px]">
+              คลิกที่การ์ดรถเพื่อเลือกรถคันที่ต้องการใช้งาน
             </p>
           </div>
         </div>
 
         {hasCheckedCars && (
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold tabular-nums ${
               availableCars.length > 0
-                ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-300'
-                : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-300'
+                ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                : 'border-border bg-muted text-muted-foreground'
             }`}
           >
             <span
               className={`h-1.5 w-1.5 rounded-full ${
-                availableCars.length > 0 ? 'bg-emerald-500' : 'bg-gray-400'
+                availableCars.length > 0 ? 'bg-emerald-500' : 'bg-slate-400'
               }`}
             />
-            {availableCars.length} คัน
+            {availableCars.length.toLocaleString('th-TH')} คัน
           </span>
         )}
       </div>
 
       {/* =====================================================
-        SEARCH
-    ===================================================== */}
+          SEARCH AVAILABLE CARS
+      ====================================================== */}
       {availableCars.length > 0 && (
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <Search
+            className="text-muted-foreground pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
+            aria-hidden="true"
+          />
 
           <input
             value={carSearch}
             onChange={(event) => onCarSearchChange(event.target.value)}
-            placeholder="ค้นหารุ่นรถ ยี่ห้อ รหัสรถ หรือทะเบียน"
-            className={`h-10 w-full rounded-xl border border-gray-200 bg-gray-50 pl-10 text-sm text-gray-800 outline-none transition-all placeholder:text-gray-400 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-500/10 dark:border-gray-700 dark:bg-gray-800 dark:text-white ${
+            placeholder="ค้นหารุ่นรถ ยี่ห้อ รหัสรถ หรือเลขทะเบียน..."
+            className={`border-border bg-background text-foreground placeholder:text-muted-foreground shadow-2xs h-10 w-full rounded-xl border pl-10 text-xs font-medium outline-none transition-all hover:border-blue-500/40 focus:border-blue-600 focus:ring-4 focus:ring-blue-500/10 sm:text-sm ${
               carSearch ? 'pr-10' : 'pr-4'
             }`}
           />
@@ -201,24 +194,27 @@ export default function FreeBookingCar({
               type="button"
               onClick={() => onCarSearchChange('')}
               title="ล้างการค้นหา"
-              className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-gray-400 transition hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-500/10"
+              aria-label="ล้างการค้นหา"
+              className="text-muted-foreground absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg transition hover:bg-rose-500/10 hover:text-rose-600"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           )}
         </div>
       )}
 
       {/* =====================================================
-        CAR LIST
-    ===================================================== */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          AVAILABLE CARS GRID
+      ====================================================== */}
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
         {loadingCars ? (
           <div className="col-span-full flex min-h-40 items-center justify-center">
             <div className="text-center">
-              <Loader2 className="mx-auto h-7 w-7 animate-spin text-blue-600" />
-
-              <p className="mt-2 text-xs text-gray-500">
+              <LoaderCircle
+                className="mx-auto h-7 w-7 animate-spin text-blue-600"
+                aria-hidden="true"
+              />
+              <p className="text-muted-foreground mt-2 text-xs font-medium">
                 กำลังตรวจสอบรถว่าง...
               </p>
             </div>
@@ -227,25 +223,26 @@ export default function FreeBookingCar({
           <div className="col-span-full">
             <EmptyCarState
               title="ยังไม่ได้ตรวจสอบรถว่าง"
-              description="เลือกประเภทรถ วันและเวลาให้ครบ แล้วกดตรวจสอบรถที่ว่าง"
+              description="เลือกวันเริ่ม เวลาเริ่ม ถึงวันที่ และถึงเวลา แล้วกดปุ่มตรวจสอบรถที่ว่าง"
             />
           </div>
         ) : filteredCars.length === 0 ? (
           <div className="col-span-full">
             <EmptyCarState
-              title={carSearch ? 'ไม่พบรถที่ค้นหา' : 'ไม่พบรถว่าง'}
+              title={carSearch ? 'ไม่พบรถที่ค้นหา' : 'ไม่พบรถว่างในช่วงเวลานี้'}
               description={
                 carSearch
-                  ? 'ลองเปลี่ยนคำค้นหาแล้วลองอีกครั้ง'
-                  : 'ลองเปลี่ยนช่วงวันหรือเวลา แล้วตรวจสอบอีกครั้ง'
+                  ? 'ลองเปลี่ยนคำค้นหาแล้วลองใหม่อีกครั้ง'
+                  : 'ลองเปลี่ยนช่วงวันหรือเวลา แล้วกดตรวจสอบรถที่ว่างอีกครั้ง'
               }
             />
           </div>
         ) : (
           filteredCars.map((car) => {
             const selected = selectedCarCode === car.carCode;
-
             const mainImage = getMainCarImage(car.carImage);
+            const carTitle =
+              [car.carBrand, car.carBrandSub].filter(Boolean).join(' ') || '-';
 
             return (
               <button
@@ -258,21 +255,17 @@ export default function FreeBookingCar({
                     shouldTouch: true,
                   })
                 }
-                className={`group relative overflow-hidden rounded-2xl border bg-white text-left transition-all duration-200 dark:bg-gray-900 ${
+                className={`bg-card group relative overflow-hidden rounded-2xl border text-left transition-all duration-200 ${
                   selected
-                    ? 'border-blue-500 shadow-md shadow-blue-500/10 ring-2 ring-blue-500/15'
-                    : 'border-gray-200 shadow-sm hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md dark:border-gray-700'
+                    ? 'to-card border-blue-600 bg-gradient-to-b from-blue-500/[0.08] via-indigo-500/[0.04] shadow-md ring-2 ring-blue-500/20'
+                    : 'border-border/80 shadow-2xs hover:-translate-y-0.5 hover:border-blue-500/40 hover:shadow-md'
                 }`}
               >
-                {/* IMAGE */}
-                <div className="relative aspect-video overflow-hidden bg-gray-50 dark:bg-gray-800">
+                <div className="bg-muted/30 relative aspect-video overflow-hidden">
                   {mainImage ? (
                     <Image
-                      src={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}${mainImage}`}
-                      alt={
-                        `${car.carBrand || ''} ${car.carBrandSub || ''}`.trim() ||
-                        'รูปรถยนต์'
-                      }
+                      src={getImageUrl(mainImage)}
+                      alt={carTitle}
                       fill
                       unoptimized
                       sizes="(max-width: 640px) 100vw, 320px"
@@ -280,63 +273,60 @@ export default function FreeBookingCar({
                     />
                   ) : (
                     <div className="flex h-full items-center justify-center">
-                      <CarFront className="h-9 w-9 text-gray-300 dark:text-gray-600" />
+                      <CarFront
+                        className="text-muted-foreground/40 h-9 w-9"
+                        aria-hidden="true"
+                      />
                     </div>
                   )}
 
-                  {/* AVAILABLE */}
-                  <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2 py-1 text-[10px] font-semibold text-white shadow-sm">
+                  <span className="shadow-xs absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-bold text-white">
                     <span className="h-1.5 w-1.5 rounded-full bg-white" />
                     ว่าง
                   </span>
 
-                  {/* SELECT */}
                   <span
                     className={`absolute right-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-full border-2 transition ${
                       selected
-                        ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
-                        : 'border-gray-300 bg-white/90 text-transparent dark:border-gray-600 dark:bg-gray-900/90'
+                        ? 'shadow-xs border-blue-600 bg-gradient-to-r from-blue-600 to-indigo-600 text-white'
+                        : 'border-border bg-background/90 text-transparent'
                     }`}
                   >
-                    <Check className="h-3.5 w-3.5" />
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   </span>
                 </div>
 
-                {/* INFO */}
                 <div className="p-3.5">
-                  <h3
-                    className={`truncate text-sm font-bold ${
+                  <h4
+                    className={`truncate text-sm font-extrabold ${
                       selected
                         ? 'text-blue-700 dark:text-blue-300'
-                        : 'text-gray-900 dark:text-white'
+                        : 'text-foreground'
                     }`}
                   >
-                    {[car.carBrand, car.carBrandSub]
-                      .filter(Boolean)
-                      .join(' ') || '-'}
-                  </h3>
+                    {carTitle}
+                  </h4>
 
-                  <p className="mt-1 text-[11px] text-gray-400">
+                  <p className="text-muted-foreground mt-0.5 text-[11px] tabular-nums">
                     รหัสรถ {car.carCode || '-'}
                   </p>
 
                   <div className="mt-3 flex items-center justify-between gap-2">
-                    <span className="inline-flex rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-700 dark:bg-white/10 dark:text-gray-300">
-                      ทะเบียน {car.licensePlate || '-'}
+                    <span className="shadow-2xs inline-flex rounded-md border border-slate-300/90 bg-gradient-to-b from-white to-slate-100 px-2.5 py-1 text-xs font-bold tabular-nums text-slate-800 dark:border-slate-700 dark:from-slate-800 dark:to-slate-900 dark:text-slate-100">
+                      {car.licensePlate || '-'}
                     </span>
 
                     {selected && (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-blue-300">
-                        <Check className="h-3.5 w-3.5" />
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 dark:text-blue-300">
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
                         เลือกแล้ว
                       </span>
                     )}
                   </div>
                 </div>
 
-                {/* SELECTED LINE */}
                 {selected && (
-                  <div className="bg-linear-to-r absolute inset-x-0 bottom-0 h-1 from-blue-500 via-indigo-500 to-violet-500" />
+                  <div className="h-1 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600" />
                 )}
               </button>
             );
@@ -344,15 +334,15 @@ export default function FreeBookingCar({
         )}
       </div>
 
-      {/* ERROR */}
       {errors.carCode?.message && (
-        <p className="text-xs text-red-500">{errors.carCode.message}</p>
+        <p className="text-xs font-medium text-rose-500">
+          {errors.carCode.message}
+        </p>
       )}
     </div>
   );
 }
 
-// ================= EMPTY STATE =================
 function EmptyCarState({
   title,
   description,
@@ -361,30 +351,31 @@ function EmptyCarState({
   description: string;
 }) {
   return (
-    <div className="flex min-h-40 flex-col items-center justify-center rounded-xl border border-dashed border-gray-200 bg-gray-50/60 px-5 py-6 text-center dark:border-gray-700 dark:bg-gray-800/40">
-      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-gray-300 shadow-sm dark:bg-gray-900 dark:text-gray-600">
-        <CarFront className="h-5 w-5" />
+    <div className="border-border bg-muted/20 flex min-h-40 flex-col items-center justify-center rounded-2xl border border-dashed px-5 py-6 text-center">
+      <div className="border-border bg-background shadow-2xs flex h-10 w-10 items-center justify-center rounded-xl border">
+        <CarFront
+          className="text-muted-foreground/60 h-5 w-5"
+          aria-hidden="true"
+        />
       </div>
 
-      <p className="mt-3 text-sm font-semibold text-gray-700 dark:text-gray-200">
+      <p className="text-foreground mt-3 text-xs font-bold sm:text-sm">
         {title}
       </p>
 
-      <p className="mt-1 max-w-sm text-xs leading-5 text-gray-400">
+      <p className="text-muted-foreground mt-1 max-w-sm text-xs leading-relaxed">
         {description}
       </p>
     </div>
   );
 }
 
-// ================= GET MAIN IMAGE =================
 function getMainCarImage(carImage?: string | null): string | null {
   if (!carImage) return null;
 
   try {
     const parsed: unknown = JSON.parse(carImage);
 
-    // แบบ { main, images }
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       const data = parsed as {
         main?: unknown;
@@ -400,12 +391,10 @@ function getMainCarImage(carImage?: string | null): string | null {
       }
     }
 
-    // แบบ array เก่า
     if (Array.isArray(parsed) && typeof parsed[0] === 'string') {
       return parsed[0];
     }
   } catch {
-    // กรณีเก็บ path ตรง ๆ
     if (
       carImage.startsWith('/') ||
       carImage.startsWith('http://') ||

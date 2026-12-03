@@ -1,11 +1,21 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import axios from 'axios';
 import {
   CalendarDays,
   CarFront,
+  FileText,
   LoaderCircle,
+  ReceiptText,
+  Save,
+  Sparkles,
   UserRound,
   Wallet,
   Wrench,
@@ -14,14 +24,21 @@ import {
 import { toast } from 'react-toastify';
 
 import type { CarMaintainItem } from '@/types/carMaintainType';
+import type { CarItem } from '@/types/carType';
+import SearchableSelect, {
+  type SearchableSelectOption,
+} from '@/components/common/SearchableSelect';
 import api from '@/lib/axios';
-import { CarItem } from '@/types/carType';
 import {
   getDatePart,
   getTimePart,
   mergeDateTime,
   timeOptions,
 } from '@/utils/dateTime';
+
+// =========================================================
+// TYPES
+// =========================================================
 
 type UserItem = {
   userCode: string;
@@ -32,7 +49,7 @@ type MaintainModalProps = {
   isOpen: boolean;
   editingItem: CarMaintainItem | null;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: () => Promise<void> | void;
 };
 
 type CarApiResponse = {
@@ -45,7 +62,6 @@ type UserApiResponse = {
   data?: Array<{
     userCode?: string | null;
     fullName?: string | null;
-
     prefix?: string | null;
     firstName?: string | null;
     lastName?: string | null;
@@ -60,21 +76,24 @@ type FormState = {
   priceMaintain: string;
 };
 
-const EMPTY_FORM: FormState = {
-  carCode: '',
-  userCode: '',
-  dateMaintain: '',
-  detailMaintain: '',
-  priceMaintain: '',
-};
+// =========================================================
+// HELPERS
+// =========================================================
 
-// DATETIME LOCAL
+function getCurrentDateTimeLocal(): string {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  const hour = String(date.getHours()).padStart(2, '0');
+  const minute = date.getMinutes() < 30 ? '00' : '30';
+  return `${year}-${month}-${day}T${hour}:${minute}`;
+}
 
 function toDateTimeLocal(value: string | null | undefined): string {
   if (!value) return '';
 
   const raw = String(value).trim();
-
   const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})/);
 
   if (!match) return '';
@@ -82,7 +101,67 @@ function toDateTimeLocal(value: string | null | undefined): string {
   return `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}`;
 }
 
-// MODAL
+function buildInitialForm(editingItem: CarMaintainItem | null): FormState {
+  if (editingItem) {
+    return {
+      carCode: editingItem.carCode ?? '',
+      userCode: editingItem.userCode ?? '',
+      dateMaintain: toDateTimeLocal(editingItem.dateMaintain),
+      detailMaintain: editingItem.detailMaintain ?? '',
+      priceMaintain:
+        editingItem.priceMaintain !== null &&
+        editingItem.priceMaintain !== undefined
+          ? String(editingItem.priceMaintain)
+          : '',
+    };
+  }
+
+  return {
+    carCode: '',
+    userCode: '',
+    dateMaintain: getCurrentDateTimeLocal(),
+    detailMaintain: '',
+    priceMaintain: '',
+  };
+}
+
+function buildTimeOptionsWithFallback(selectedTime: string): string[] {
+  if (!selectedTime || timeOptions.includes(selectedTime)) {
+    return timeOptions;
+  }
+  return [...timeOptions, selectedTime].sort();
+}
+
+function formatPriceInput(value: string | number | null | undefined): string {
+  if (value === '' || value === null || value === undefined) {
+    return '';
+  }
+
+  const raw = String(value).replace(/,/g, '');
+  const [integerPart, decimalPart] = raw.split('.');
+
+  const formattedInteger =
+    integerPart === '' ? '' : Number(integerPart).toLocaleString('en-US');
+
+  if (raw.includes('.')) {
+    return `${formattedInteger}.${decimalPart ?? ''}`;
+  }
+
+  return formattedInteger;
+}
+
+function formatMoney(value: number): string {
+  if (!Number.isFinite(value)) return '0.00';
+
+  return new Intl.NumberFormat('th-TH', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
+// =========================================================
+// MAIN WRAPPER MODAL (ใช้ key รีเซ็ตฟอร์มโดยไม่ใช้ setState ใน useEffect)
+// =========================================================
 
 export default function MaintainModal({
   isOpen,
@@ -90,41 +169,56 @@ export default function MaintainModal({
   onClose,
   onSuccess,
 }: MaintainModalProps) {
+  if (!isOpen) {
+    return null;
+  }
+
+  const modalKey = editingItem ? `edit-${editingItem.id}` : 'create-new';
+
+  return (
+    <MaintainModalContent
+      key={modalKey}
+      editingItem={editingItem}
+      onClose={onClose}
+      onSuccess={onSuccess}
+    />
+  );
+}
+
+// =========================================================
+// MODAL CONTENT
+// =========================================================
+
+function MaintainModalContent({
+  editingItem,
+  onClose,
+  onSuccess,
+}: {
+  editingItem: CarMaintainItem | null;
+  onClose: () => void;
+  onSuccess: () => Promise<void> | void;
+}) {
   const isEdit = Boolean(editingItem);
 
   const [cars, setCars] = useState<CarItem[]>([]);
   const [users, setUsers] = useState<UserItem[]>([]);
+  const [form, setForm] = useState<FormState>(() =>
+    buildInitialForm(editingItem),
+  );
 
-  const [form, setForm] = useState<FormState>(EMPTY_FORM);
-
-  const [isLoadingOptions, setIsLoadingOptions] = useState(false);
-
+  const [isLoadingOptions, setIsLoadingOptions] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [userSearch, setUserSearch] = useState('');
-  const [showUserDropdown, setShowUserDropdown] = useState(false);
-
-  const filteredUsers = users.filter((user) => {
-    const keyword = userSearch.trim().toLowerCase();
-
-    if (!keyword) return true;
-
-    return (
-      user.fullName.toLowerCase().includes(keyword) ||
-      user.userCode.toLowerCase().includes(keyword)
-    );
-  });
 
   const loadOptions = useCallback(async () => {
     try {
       setIsLoadingOptions(true);
 
       const [carResponse, userResponse] = await Promise.all([
-        api.get<CarApiResponse>('/api/cars'),
-
+        api.get<CarApiResponse>('/api/cars', {
+          params: { _t: Date.now() },
+        }),
         api.get<UserApiResponse>('/api/users/user-car', {
-          params: {
-            status: 'active',
-          },
+          params: { status: 'active', _t: Date.now() },
         }),
       ]);
 
@@ -140,7 +234,6 @@ export default function MaintainModal({
         userData
           .map((item) => {
             const userCode = item.userCode?.trim() ?? '';
-
             const fullName =
               item.fullName?.trim() ||
               [item.prefix, item.firstName, item.lastName]
@@ -156,55 +249,18 @@ export default function MaintainModal({
       );
     } catch (error) {
       console.error('Load maintain options error:', error);
-
-      toast.error('ไม่สามารถโหลดข้อมูลรถหรือผู้ใช้งานได้');
+      toast.error('ไม่สามารถโหลดข้อมูลรถยนต์หรือผู้ดำเนินการได้');
     } finally {
       setIsLoadingOptions(false);
     }
   }, []);
 
   useEffect(() => {
-    if (!editingItem || users.length === 0) return;
-
-    const selectedUser = users.find(
-      (user) => user.userCode === editingItem.userCode,
-    );
-
-    if (selectedUser) {
-      setUserSearch(`${selectedUser.fullName} (${selectedUser.userCode})`);
-    }
-  }, [editingItem, users]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-
     void loadOptions();
+  }, [loadOptions]);
 
-    if (editingItem) {
-      setForm({
-        carCode: editingItem.carCode ?? '',
-
-        userCode: editingItem.userCode ?? '',
-
-        dateMaintain: toDateTimeLocal(editingItem.dateMaintain),
-
-        detailMaintain: editingItem.detailMaintain ?? '',
-
-        priceMaintain: String(editingItem.priceMaintain ?? ''),
-      });
-
-      return;
-    }
-
-    setForm(EMPTY_FORM);
-    setUserSearch('');
-  }, [isOpen, editingItem, loadOptions]);
-
-  // ESC
-
+  // ESC KEY HANDLER
   useEffect(() => {
-    if (!isOpen) return;
-
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !isSaving) {
         onClose();
@@ -212,13 +268,10 @@ export default function MaintainModal({
     };
 
     window.addEventListener('keydown', handleKeyDown);
-
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, isSaving, onClose]);
-
-  // CHANGE
+  }, [isSaving, onClose]);
 
   const updateField = (field: keyof FormState, value: string) => {
     setForm((current) => ({
@@ -227,8 +280,53 @@ export default function MaintainModal({
     }));
   };
 
-  // SUBMIT
+  // SELECTED OBJECTS & SEARCHABLE OPTIONS
+  const selectedCar = useMemo(
+    () => cars.find((item) => item.carCode === form.carCode) ?? null,
+    [cars, form.carCode],
+  );
 
+  const selectedUser = useMemo(
+    () => users.find((item) => item.userCode === form.userCode) ?? null,
+    [users, form.userCode],
+  );
+
+  const carOptions = useMemo<SearchableSelectOption[]>(
+    () =>
+      cars.map((car) => {
+        const title =
+          [car.carBrand, car.carBrandSub].filter(Boolean).join(' ').trim() ||
+          'ไม่ระบุข้อมูลรถ';
+
+        return {
+          value: car.carCode,
+          label: title,
+          badge: car.licensePlate || undefined,
+          sublabel: `รหัสรถ: ${car.carCode}`,
+          keywords: [car.carCode, car.licensePlate ?? '', title],
+        };
+      }),
+    [cars],
+  );
+
+  const userOptions = useMemo<SearchableSelectOption[]>(
+    () =>
+      users.map((user) => ({
+        value: user.userCode,
+        label: user.fullName,
+        badge: user.userCode,
+        sublabel: `รหัสผู้ดำเนินการ: ${user.userCode}`,
+        keywords: [user.fullName, user.userCode],
+      })),
+    [users],
+  );
+
+  const availableTimeOptions = useMemo(
+    () => buildTimeOptionsWithFallback(getTimePart(form.dateMaintain)),
+    [form.dateMaintain],
+  );
+
+  // SUBMIT
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
@@ -242,8 +340,12 @@ export default function MaintainModal({
       return;
     }
 
-    if (!form.dateMaintain) {
-      toast.warning('กรุณาระบุวันที่ซ่อมบำรุง');
+    if (
+      !form.dateMaintain ||
+      !getDatePart(form.dateMaintain) ||
+      !getTimePart(form.dateMaintain)
+    ) {
+      toast.warning('กรุณาระบุวันที่และเวลาซ่อมบำรุงให้ครบถ้วน');
       return;
     }
 
@@ -254,7 +356,7 @@ export default function MaintainModal({
 
     const price = Number(form.priceMaintain);
 
-    if (!Number.isFinite(price) || price < 0) {
+    if (form.priceMaintain === '' || !Number.isFinite(price) || price < 0) {
       toast.warning('กรุณาระบุค่าใช้จ่ายให้ถูกต้อง');
       return;
     }
@@ -266,21 +368,19 @@ export default function MaintainModal({
         carCode: form.carCode,
         userCode: form.userCode,
         dateMaintain: form.dateMaintain,
-        detailMaintain: form.detailMaintain,
-        priceMaintain: form.priceMaintain,
+        detailMaintain: form.detailMaintain.trim(),
+        priceMaintain: price,
       };
 
       if (editingItem) {
         await api.patch(`/api/cars/car-maintain/${editingItem.id}`, payload);
-
         toast.success('แก้ไขข้อมูลซ่อมบำรุงเรียบร้อยแล้ว');
       } else {
         await api.post('/api/cars/car-maintain', payload);
-
         toast.success('เพิ่มข้อมูลซ่อมบำรุงเรียบร้อยแล้ว');
       }
 
-      onSuccess();
+      await onSuccess();
       onClose();
     } catch (error) {
       console.error('Save maintain error:', error);
@@ -292,7 +392,6 @@ export default function MaintainModal({
             : null;
 
         toast.error(message || 'ไม่สามารถบันทึกข้อมูลได้');
-
         return;
       }
 
@@ -302,54 +401,69 @@ export default function MaintainModal({
     }
   };
 
-  if (!isOpen) {
-    return null;
-  }
+  const carSummaryLabel = selectedCar
+    ? `${[selectedCar.carBrand, selectedCar.carBrandSub].filter(Boolean).join(' ')}${
+        selectedCar.licensePlate ? ` (${selectedCar.licensePlate})` : ''
+      }`
+    : editingItem?.carBrand || editingItem?.carCode || 'ยังไม่เลือกรถ';
+
+  const userSummaryLabel =
+    selectedUser?.fullName ||
+    editingItem?.userName ||
+    editingItem?.userCode ||
+    'ยังไม่เลือกผู้ดำเนินการ';
 
   return (
-    <div className="z-99999 fixed inset-0 flex items-center justify-center p-4">
-      {/* BACKDROP */}
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="maintain-modal-title"
+      className="fixed inset-0 z-[99999] flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:p-5"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !isSaving) {
+          onClose();
+        }
+      }}
+    >
+      <div className="border-border/80 bg-card text-card-foreground relative z-10 flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border shadow-2xl">
+        {/* TOP GRADIENT ACCENT BAR */}
+        <div
+          aria-hidden="true"
+          className="h-1.5 w-full shrink-0 bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500"
+        />
 
-      <button
-        type="button"
-        aria-label="ปิด"
-        disabled={isSaving}
-        onClick={onClose}
-        className="absolute inset-0 cursor-default bg-black/50 backdrop-blur-[2px]"
-      />
+        {/* =====================================================
+            HEADER
+        ====================================================== */}
+        <div className="border-border/80 relative shrink-0 overflow-hidden border-b bg-gradient-to-r from-amber-500/[0.08] via-orange-500/[0.04] to-transparent px-5 py-4 sm:px-6 sm:py-5">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-14 -top-14 h-40 w-40 rounded-full bg-amber-500/15 blur-3xl"
+          />
 
-      {/* MODAL */}
-
-      <div className="relative z-10 w-full max-w-2xl overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900">
-        {/* HEADER */}
-        <div className="bg-linear-to-r relative overflow-hidden border-b border-gray-100 from-amber-50/80 via-white to-orange-50/60 px-5 py-4 dark:border-gray-800 dark:from-amber-500/10 dark:via-gray-900 dark:to-orange-500/10">
-          <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-orange-400/10 blur-3xl" />
-
-          <div className="relative flex items-center justify-between gap-4">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="bg-linear-to-br flex h-10 w-10 shrink-0 items-center justify-center rounded-xl from-amber-500 to-orange-500 text-white shadow-sm shadow-orange-500/20">
-                <Wrench className="h-5 w-5" />
+          <div className="relative flex items-start justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500 text-white shadow-lg shadow-orange-500/25 ring-1 ring-inset ring-white/25">
+                <Wrench className="h-5 w-5" aria-hidden="true" />
               </div>
 
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-base font-bold text-gray-900 dark:text-white">
+                  <h2
+                    id="maintain-modal-title"
+                    className="bg-gradient-to-r from-slate-900 via-amber-950 to-orange-900 bg-clip-text text-base font-extrabold tracking-tight text-transparent sm:text-lg dark:from-white dark:via-amber-100 dark:to-orange-200"
+                  >
                     {isEdit ? 'แก้ไขข้อมูลซ่อมบำรุง' : 'เพิ่มข้อมูลซ่อมบำรุง'}
                   </h2>
 
-                  <span
-                    className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${
-                      isEdit
-                        ? 'bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-300'
-                        : 'bg-amber-100 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300'
-                    }`}
-                  >
-                    {isEdit ? 'แก้ไขข้อมูล' : 'รายการใหม่'}
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/25 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-200">
+                    <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                    {isEdit ? 'โหมดแก้ไข' : 'รายการใหม่'}
                   </span>
                 </div>
 
-                <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
-                  บันทึกประวัติการซ่อมบำรุงและค่าใช้จ่ายของรถยนต์
+                <p className="text-muted-foreground mt-0.5 text-xs">
+                  บันทึกประวัติการซ่อมบำรุง อะไหล่ และค่าใช้จ่ายของรถยนต์
                 </p>
               </div>
             </div>
@@ -358,330 +472,318 @@ export default function MaintainModal({
               type="button"
               onClick={onClose}
               disabled={isSaving}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50 dark:hover:bg-white/10 dark:hover:text-white"
+              aria-label="ปิดหน้าต่าง"
+              className="border-border bg-background text-muted-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition hover:border-rose-500/35 hover:bg-rose-500/10 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <X className="h-5 w-5" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>
 
-        {/* FORM */}
-
-        <form onSubmit={handleSubmit}>
-          <div className="max-h-[70vh] space-y-5 overflow-y-auto p-5 sm:p-6">
-            {isLoadingOptions && (
-              <div className="flex items-center gap-2 rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
-                <LoaderCircle className="h-4 w-4 animate-spin" />
-                กำลังโหลดข้อมูล...
+        {/* =====================================================
+            FORM
+        ====================================================== */}
+        <form
+          onSubmit={handleSubmit}
+          className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        >
+          {/* SCROLLABLE BODY */}
+          <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain p-5 sm:p-6">
+            {isLoadingOptions ? (
+              <div className="flex min-h-72 flex-col items-center justify-center">
+                <LoaderCircle className="h-8 w-8 animate-spin text-amber-500" />
+                <p className="text-muted-foreground mt-3 text-sm font-medium">
+                  กำลังโหลดข้อมูลรถยนต์และผู้ดำเนินการ...
+                </p>
               </div>
-            )}
+            ) : (
+              <>
+                {/* =================================================
+                    SECTION 1: CAR & OPERATOR (SEARCHABLE DROPDOWNS)
+                ================================================== */}
+                <Section
+                  icon={<CarFront className="h-4 w-4" />}
+                  title="ข้อมูลรถยนต์และผู้ดำเนินการ"
+                  description="พิมพ์ชื่อรถ ทะเบียน รหัสรถ หรือชื่อผู้ดำเนินการเพื่อค้นหาและเลือก"
+                >
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <Field label="รถยนต์" required>
+                      <SearchableSelect
+                        value={form.carCode}
+                        options={carOptions}
+                        theme="amber"
+                        disabled={isSaving}
+                        placeholder="เลือกรถยนต์..."
+                        searchPlaceholder="พิมพ์ชื่อรถ, ทะเบียน หรือรหัสรถ..."
+                        emptyText="ไม่พบรถยนต์ที่ค้นหา"
+                        icon={<CarFront className="h-4 w-4 text-orange-500" />}
+                        onChange={(value) => updateField('carCode', value)}
+                      />
+                    </Field>
 
-            {/* CAR */}
+                    <Field label="ผู้ดำเนินการ" required>
+                      <SearchableSelect
+                        value={form.userCode}
+                        options={userOptions}
+                        theme="amber"
+                        disabled={isSaving}
+                        placeholder="เลือกผู้ดำเนินการ..."
+                        searchPlaceholder="พิมพ์ชื่อ หรือรหัสผู้ดำเนินการ..."
+                        emptyText="ไม่พบผู้ดำเนินการที่ค้นหา"
+                        icon={<UserRound className="h-4 w-4 text-amber-500" />}
+                        onChange={(value) => updateField('userCode', value)}
+                      />
+                    </Field>
+                  </div>
 
-            <Field
-              label="รถยนต์"
-              icon={<CarFront className="h-4 w-4" />}
-              required
-            >
-              <select
-                value={form.carCode}
-                onChange={(event) => updateField('carCode', event.target.value)}
-                disabled={isLoadingOptions || isSaving}
-                className={inputClass}
-              >
-                <option value="">-- เลือกรถยนต์ --</option>
+                  {/* SELECTED PREVIEW BADGES */}
+                  {(selectedCar || selectedUser) && (
+                    <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {selectedCar && (
+                        <div className="rounded-xl border border-orange-500/20 bg-gradient-to-r from-orange-500/10 via-amber-500/5 to-transparent p-3">
+                          <div className="flex items-start gap-2.5">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-500/15 text-orange-600 dark:text-orange-300">
+                              <CarFront
+                                className="h-4 w-4"
+                                aria-hidden="true"
+                              />
+                            </div>
 
-                {cars.map((car) => (
-                  <option key={car.carCode} value={car.carCode}>
-                    {[
-                      [car.carBrand, car.carBrandSub].filter(Boolean).join(' '),
+                            <div className="min-w-0">
+                              <p className="text-foreground truncate text-xs font-bold">
+                                {[selectedCar.carBrand, selectedCar.carBrandSub]
+                                  .filter(Boolean)
+                                  .join(' ') || '-'}
+                              </p>
+                              <p className="text-muted-foreground mt-0.5 text-[11px] tabular-nums">
+                                รหัส {selectedCar.carCode || '-'} · ทะเบียน{' '}
+                                <span className="text-foreground font-semibold">
+                                  {selectedCar.licensePlate || '-'}
+                                </span>
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      )}
 
-                      car.licensePlate ? `ทะเบียน ${car.licensePlate}` : null,
+                      {selectedUser && (
+                        <div className="rounded-xl border border-amber-500/20 bg-gradient-to-r from-amber-500/10 via-yellow-500/5 to-transparent p-3">
+                          <div className="flex items-start gap-2.5">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                              <UserRound
+                                className="h-4 w-4"
+                                aria-hidden="true"
+                              />
+                            </div>
 
-                      `(${car.carCode})`,
-                    ]
-                      .filter(Boolean)
-                      .join(' • ')}
-                  </option>
-                ))}
-              </select>
-            </Field>
-
-            {/* USER */}
-
-            <Field
-              label="ผู้ดำเนินการ"
-              icon={<UserRound className="h-4 w-4" />}
-              required
-            >
-              <div className="relative">
-                {/* SEARCH INPUT */}
-                <div className="relative">
-                  <UserRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-
-                  <input
-                    type="text"
-                    value={userSearch}
-                    onChange={(event) => {
-                      setUserSearch(event.target.value);
-                      setShowUserDropdown(true);
-
-                      // ถ้าพิมพ์ใหม่ ให้ล้าง user เดิม
-                      updateField('userCode', '');
-                    }}
-                    onFocus={() => setShowUserDropdown(true)}
-                    disabled={isLoadingOptions || isSaving}
-                    placeholder="ค้นหาชื่อ หรือรหัสผู้ดำเนินการ..."
-                    autoComplete="off"
-                    className={`${inputClass} pl-10 pr-10`}
-                  />
-
-                  {userSearch && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUserSearch('');
-                        updateField('userCode', '');
-                        setShowUserDropdown(true);
-                      }}
-                      className="absolute right-3 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-white/10"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
+                            <div className="min-w-0">
+                              <p className="text-foreground truncate text-xs font-bold">
+                                {selectedUser.fullName}
+                              </p>
+                              <p className="text-muted-foreground mt-0.5 text-[11px] tabular-nums">
+                                รหัสผู้ดำเนินการ {selectedUser.userCode}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   )}
-                </div>
+                </Section>
 
-                {/* DROPDOWN */}
-                {showUserDropdown && !isLoadingOptions && (
-                  <div className="absolute z-50 mt-2 max-h-64 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl dark:border-gray-700 dark:bg-gray-900">
-                    {filteredUsers.length === 0 ? (
-                      <div className="px-4 py-6 text-center">
-                        <UserRound className="mx-auto h-6 w-6 text-gray-300" />
+                {/* =================================================
+                    SECTION 2: DATE, PRICE & MAINTENANCE DETAIL
+                ================================================== */}
+                <Section
+                  icon={<FileText className="h-4 w-4" />}
+                  title="รายละเอียดการซ่อมบำรุงและค่าใช้จ่าย"
+                  description="ระบุวันเวลาที่ซ่อม ค่าใช้จ่าย และรายการอะไหล่หรือการตรวจเช็ก"
+                >
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    {/* DATE & TIME */}
+                    <Field label="วันที่และเวลาซ่อม" required>
+                      <div className="grid grid-cols-[1.35fr_0.85fr] gap-2.5">
+                        <div className="relative">
+                          <CalendarDays
+                            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-amber-500"
+                            aria-hidden="true"
+                          />
+                          <input
+                            type="date"
+                            value={getDatePart(form.dateMaintain)}
+                            onChange={(event) =>
+                              updateField(
+                                'dateMaintain',
+                                mergeDateTime(
+                                  form.dateMaintain,
+                                  'date',
+                                  event.target.value,
+                                ),
+                              )
+                            }
+                            disabled={isSaving}
+                            className={`${inputClass} pl-10 tabular-nums`}
+                          />
+                        </div>
 
-                        <p className="mt-2 text-xs text-gray-400">
-                          ไม่พบผู้ดำเนินการ
-                        </p>
+                        <select
+                          aria-label="เวลาซ่อมบำรุง"
+                          value={getTimePart(form.dateMaintain)}
+                          onChange={(event) =>
+                            updateField(
+                              'dateMaintain',
+                              mergeDateTime(
+                                form.dateMaintain,
+                                'time',
+                                event.target.value,
+                              ),
+                            )
+                          }
+                          disabled={isSaving}
+                          className={`${inputClass} cursor-pointer tabular-nums`}
+                        >
+                          <option value="">--:--</option>
+                          {availableTimeOptions.map((time) => (
+                            <option key={time} value={time}>
+                              {time} น.
+                            </option>
+                          ))}
+                        </select>
                       </div>
-                    ) : (
-                      filteredUsers.map((user) => {
-                        const selected = form.userCode === user.userCode;
+                    </Field>
 
-                        return (
-                          <button
-                            key={user.userCode}
-                            type="button"
-                            onClick={() => {
-                              updateField('userCode', user.userCode);
+                    {/* PRICE */}
+                    <Field label="ค่าใช้จ่ายทั้งหมด" required>
+                      <div className="border-border bg-background shadow-2xs relative flex h-11 items-center overflow-hidden rounded-xl border transition-all duration-200 focus-within:border-amber-500 focus-within:ring-4 focus-within:ring-amber-500/10 hover:border-amber-500/40">
+                        <div className="ml-2.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-500/15 to-orange-500/15 text-orange-600 dark:text-amber-300">
+                          <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+                        </div>
 
-                              setUserSearch(
-                                `${user.fullName} (${user.userCode})`,
-                              );
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={formatPriceInput(form.priceMaintain)}
+                          onChange={(event) => {
+                            const raw = event.target.value
+                              .replace(/,/g, '')
+                              .trim();
+                            if (/^\d*(\.\d{0,2})?$/.test(raw)) {
+                              updateField('priceMaintain', raw);
+                            }
+                          }}
+                          onBlur={() => {
+                            if (!form.priceMaintain) return;
+                            const value = Number(form.priceMaintain);
+                            if (Number.isFinite(value)) {
+                              updateField('priceMaintain', value.toFixed(2));
+                            }
+                          }}
+                          disabled={isSaving}
+                          placeholder="0.00"
+                          className="text-foreground placeholder:text-muted-foreground/50 h-full min-w-0 flex-1 bg-transparent px-3 text-right text-base font-extrabold tabular-nums outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                        />
 
-                              setShowUserDropdown(false);
-                            }}
-                            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition ${
-                              selected
-                                ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300'
-                                : 'text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/5'
-                            }`}
-                          >
-                            <div
-                              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                                selected
-                                  ? 'bg-amber-500 text-white'
-                                  : 'bg-gray-100 text-gray-500 dark:bg-gray-800'
-                              }`}
-                            >
-                              <UserRound className="h-4 w-4" />
-                            </div>
+                        <div className="border-border/70 mr-1 flex h-6 shrink-0 items-center border-l px-2.5">
+                          <span className="text-muted-foreground text-xs font-semibold">
+                            บาท
+                          </span>
+                        </div>
+                      </div>
+                    </Field>
 
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-semibold">
-                                {user.fullName}
-                              </p>
+                    {/* DETAIL TEXTAREA */}
+                    <div className="md:col-span-2">
+                      <Field label="รายละเอียดการซ่อมบำรุง" required>
+                        <textarea
+                          rows={4}
+                          value={form.detailMaintain}
+                          onChange={(event) =>
+                            updateField('detailMaintain', event.target.value)
+                          }
+                          disabled={isSaving}
+                          placeholder="เช่น เปลี่ยนถ่ายน้ำมันเครื่อง, เปลี่ยนไส้กรองอากาศ, เปลี่ยนผ้าเบรก, ตรวจเช็กระยะ..."
+                          className={`${inputClass} h-auto resize-none py-3 leading-relaxed`}
+                        />
 
-                              <p className="mt-0.5 text-[10px] text-gray-400">
-                                รหัส {user.userCode}
-                              </p>
-                            </div>
-
-                            {selected && (
-                              <span className="text-xs font-semibold text-amber-600">
-                                เลือกแล้ว
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
-                )}
-              </div>
-            </Field>
-
-            {/* DATE + PRICE */}
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {/* DATE MAINTAIN */}
-
-              <Field
-                label="วันที่และเวลาซ่อม"
-                icon={<CalendarDays className="h-4 w-4" />}
-                required
-              >
-                <div className="grid grid-cols-[1fr_120px] gap-2">
-                  <input
-                    type="date"
-                    value={getDatePart(form.dateMaintain)}
-                    onChange={(event) =>
-                      updateField(
-                        'dateMaintain',
-                        mergeDateTime(
-                          form.dateMaintain,
-                          'date',
-                          event.target.value,
-                        ),
-                      )
-                    }
-                    disabled={isSaving}
-                    className={inputClass}
-                  />
-
-                  <select
-                    value={getTimePart(form.dateMaintain)}
-                    onChange={(event) =>
-                      updateField(
-                        'dateMaintain',
-                        mergeDateTime(
-                          form.dateMaintain,
-                          'time',
-                          event.target.value,
-                        ),
-                      )
-                    }
-                    disabled={isSaving}
-                    className={inputClass}
-                  >
-                    <option value="">--:--</option>
-
-                    {timeOptions.map((time) => (
-                      <option key={time} value={time}>
-                        {time} น.
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </Field>
-
-              {/* PRICE */}
-
-              <Field
-                label="ค่าใช้จ่าย"
-                icon={<Wallet className="h-4 w-4" />}
-                required
-              >
-                <div className="border-border bg-background group relative h-12 overflow-hidden rounded-xl border shadow-sm transition-all duration-200 focus-within:border-amber-500 focus-within:ring-4 focus-within:ring-amber-500/10 hover:border-amber-500/40">
-                  <div className="flex h-full items-center">
-                    {/* BAHT ICON */}
-
-                    <div className="ml-2.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-300">
-                      <span className="text-base font-extrabold">฿</span>
-                    </div>
-
-                    {/* PRICE INPUT */}
-
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={formatPriceInput(form.priceMaintain)}
-                      onChange={(event) => {
-                        const raw = event.target.value.replace(/,/g, '').trim();
-
-                        if (/^\d*(\.\d{0,2})?$/.test(raw)) {
-                          setForm((prev) => ({
-                            ...prev,
-                            priceMaintain: raw,
-                          }));
-                        }
-                      }}
-                      disabled={isSaving}
-                      placeholder="0.00"
-                      className="text-foreground placeholder:text-muted-foreground/40 h-full min-w-0 flex-1 bg-transparent px-3 text-right text-base font-bold tabular-nums outline-none placeholder:font-medium disabled:cursor-not-allowed disabled:opacity-60"
-                    />
-
-                    {/* UNIT */}
-
-                    <div className="border-border mr-1 flex h-7 shrink-0 items-center border-l px-3">
-                      <span className="text-muted-foreground text-xs font-semibold">
-                        บาท
-                      </span>
+                        <div className="text-muted-foreground mt-1.5 flex items-center justify-between text-[11px]">
+                          <span>ระบุรายการอะไหล่หรืออาการที่ดำเนินการซ่อม</span>
+                          <span className="tabular-nums">
+                            {form.detailMaintain.length} ตัวอักษร
+                          </span>
+                        </div>
+                      </Field>
                     </div>
                   </div>
-                </div>
-              </Field>
-            </div>
-
-            {/* DETAIL */}
-
-            <Field
-              label="รายละเอียดการซ่อมบำรุง"
-              icon={<Wrench className="h-4 w-4" />}
-              required
-            >
-              <textarea
-                rows={5}
-                value={form.detailMaintain}
-                onChange={(event) =>
-                  updateField('detailMaintain', event.target.value)
-                }
-                disabled={isSaving}
-                placeholder="เช่น เปลี่ยนน้ำมันเครื่อง, เปลี่ยนไส้กรอง, เช็กระยะ..."
-                className={`${inputClass} h-auto resize-none py-3`}
-              />
-
-              <div className="text-muted-foreground mt-1.5 text-right text-[10px]">
-                {form.detailMaintain.length} ตัวอักษร
-              </div>
-            </Field>
+                </Section>
+              </>
+            )}
           </div>
 
-          {/* FOOTER */}
+          {/* =====================================================
+              STICKY PRE-SAVE SUMMARY + FOOTER ACTIONS
+          ====================================================== */}
+          <div className="border-border/80 bg-muted/25 shrink-0 border-t">
+            {/* PRE-SAVE SUMMARY BAR */}
+            <div className="border-border/60 border-b bg-gradient-to-r from-amber-500/[0.08] via-orange-500/[0.05] to-rose-500/[0.06] px-5 py-3 sm:px-6">
+              <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold text-amber-900 dark:text-amber-200">
+                <ReceiptText
+                  className="h-3.5 w-3.5 text-orange-600 dark:text-amber-400"
+                  aria-hidden="true"
+                />
+                <span>สรุปรายการซ่อมบำรุงก่อนบันทึก</span>
+              </div>
 
-          <div className="border-border bg-muted/20 flex items-center justify-end gap-2 border-t px-5 py-4 sm:px-6">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isSaving}
-              className="border-border bg-background text-foreground hover:bg-muted h-11 rounded-xl border px-5 text-sm font-semibold transition disabled:opacity-50"
-            >
-              ยกเลิก
-            </button>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <FooterSummaryCell
+                  label="รถ / ทะเบียน"
+                  value={carSummaryLabel}
+                />
 
-            <button
-              type="submit"
-              disabled={isSaving || isLoadingOptions}
-              className="inline-flex h-11 min-w-32 items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold text-white shadow-md transition hover:-translate-y-0.5 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60"
-              style={{
-                background:
-                  'linear-gradient(90deg, rgb(245 158 11), rgb(249 115 22), rgb(244 63 94))',
-              }}
-            >
-              {isSaving ? (
-                <>
-                  <LoaderCircle
-                    className="h-4 w-4 animate-spin"
-                    stroke="#ffffff"
-                  />
-                  กำลังบันทึก
-                </>
-              ) : (
-                <>
-                  <Wrench className="h-4 w-4" stroke="#ffffff" />
+                <FooterSummaryCell
+                  label="ผู้ดำเนินการ"
+                  value={userSummaryLabel}
+                />
 
-                  {isEdit ? 'บันทึกการแก้ไข' : 'บันทึกข้อมูล'}
-                </>
-              )}
-            </button>
+                <FooterSummaryCell
+                  label="ค่าใช้จ่ายรวมสุทธิ"
+                  value={`${formatMoney(Number(form.priceMaintain || 0))} บาท`}
+                  highlight
+                />
+              </div>
+            </div>
+
+            {/* FOOTER BUTTONS */}
+            <div className="flex flex-col-reverse gap-2.5 px-5 py-3.5 sm:flex-row sm:justify-end sm:px-6">
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={isSaving}
+                className="border-border bg-background text-muted-foreground hover:bg-muted shadow-2xs inline-flex h-11 items-center justify-center rounded-xl border px-5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                ยกเลิก
+              </button>
+
+              <button
+                type="submit"
+                disabled={isSaving || isLoadingOptions}
+                className="inline-flex h-11 min-w-36 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 px-6 text-sm font-bold text-white shadow-md shadow-orange-500/25 transition-all hover:-translate-y-0.5 hover:from-amber-600 hover:via-orange-600 hover:to-rose-600 hover:shadow-lg disabled:pointer-events-none disabled:opacity-60"
+              >
+                {isSaving ? (
+                  <>
+                    <LoaderCircle
+                      className="h-4 w-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                    <span>กำลังบันทึก...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="h-4 w-4" aria-hidden="true" />
+                    <span>{isEdit ? 'บันทึกการแก้ไข' : 'บันทึกข้อมูล'}</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </form>
       </div>
@@ -689,54 +791,90 @@ export default function MaintainModal({
   );
 }
 
-// FIELD
+// =========================================================
+// SUB COMPONENTS
+// =========================================================
 
 function Field({
   label,
-  icon,
   required = false,
   children,
 }: {
   label: string;
-  icon: React.ReactNode;
   required?: boolean;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
     <div>
-      <label className="text-foreground mb-2 flex items-center gap-1.5 text-sm font-semibold">
-        <span className="text-amber-500">{icon}</span>
-
+      <label className="text-foreground mb-1.5 block text-xs font-semibold">
         {label}
-
-        {required && <span className="text-rose-500">*</span>}
+        {required && <span className="ml-1 text-rose-500">*</span>}
       </label>
-
       {children}
     </div>
   );
 }
 
-const inputClass =
-  'h-12 w-full rounded-xl border border-border bg-background px-4 text-sm font-medium text-foreground shadow-sm outline-none transition-all hover:border-amber-500/30 focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10 disabled:cursor-not-allowed disabled:opacity-60';
+function Section({
+  icon,
+  title,
+  description,
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  description: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="border-border/80 bg-muted/15 rounded-2xl border p-4 sm:p-5">
+      <div className="mb-4 flex items-start gap-3">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500/15 to-orange-500/15 text-orange-600 ring-1 ring-inset ring-amber-500/25 dark:text-amber-300">
+          {icon}
+        </div>
 
-function formatPriceInput(value: string | number | null | undefined): string {
-  if (value === '' || value === null || value === undefined) {
-    return '';
-  }
+        <div>
+          <h3 className="text-foreground text-sm font-bold">{title}</h3>
+          <p className="text-muted-foreground mt-0.5 text-[11px]">
+            {description}
+          </p>
+        </div>
+      </div>
 
-  const raw = String(value).replace(/,/g, '');
-
-  const [integerPart, decimalPart] = raw.split('.');
-
-  // ใส่ comma เฉพาะส่วนจำนวนเต็ม
-  const formattedInteger =
-    integerPart === '' ? '' : Number(integerPart).toLocaleString('en-US');
-
-  // สำคัญ: เก็บทศนิยมตามที่ผู้ใช้พิมพ์
-  if (raw.includes('.')) {
-    return `${formattedInteger}.${decimalPart ?? ''}`;
-  }
-
-  return formattedInteger;
+      {children}
+    </section>
+  );
 }
+
+function FooterSummaryCell({
+  label,
+  value,
+  highlight = false,
+}: {
+  label: string;
+  value: string;
+  highlight?: boolean;
+}) {
+  return (
+    <div
+      className={`rounded-xl border px-3 py-2 ${
+        highlight
+          ? 'border-amber-500/30 bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-rose-500/10'
+          : 'border-border/60 bg-background/80'
+      }`}
+    >
+      <p className="text-muted-foreground text-[10px] font-medium">{label}</p>
+      <p
+        title={value}
+        className={`mt-0.5 truncate text-xs font-extrabold tabular-nums ${
+          highlight ? 'text-orange-700 dark:text-amber-300' : 'text-foreground'
+        }`}
+      >
+        {value}
+      </p>
+    </div>
+  );
+}
+
+const inputClass =
+  'h-11 w-full rounded-xl border border-border bg-background px-3.5 text-sm font-medium text-foreground shadow-2xs outline-none transition-all duration-200 placeholder:text-muted-foreground hover:border-amber-500/40 focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10 disabled:cursor-not-allowed disabled:opacity-60';

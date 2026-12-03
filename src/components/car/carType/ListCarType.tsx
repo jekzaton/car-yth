@@ -5,14 +5,18 @@ import {
   CarFront,
   Check,
   CirclePlus,
+  ListFilter,
+  LoaderCircle,
   Pencil,
   Search,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import TableCarType, { CarType } from './TableCarType';
 import { toast } from 'react-toastify';
+
+import TableCarType, { type CarType } from './TableCarType';
 import { Modal } from '@/components/ui/modal';
 import api from '@/lib/axios';
 
@@ -39,9 +43,11 @@ export default function ListCarType() {
 
   const [form, setForm] = useState<CarTypeForm>(initialForm);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) {
+        setLoading(true);
+      }
 
       const res = await api.get('/api/cars/type', {
         params: {
@@ -52,18 +58,23 @@ export default function ListCarType() {
       setItems(Array.isArray(res.data.data) ? res.data.data : []);
     } catch (error) {
       console.error('โหลดประเภทรถไม่สำเร็จ:', error);
+      if (!silent) {
+        setItems([]);
+        toast.error('ไม่สามารถโหลดข้อมูลประเภทรถได้');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    fetchData();
+    void fetchData(false);
   }, [fetchData]);
 
   const filteredItems = useMemo(() => {
     const keyword = search.trim().toLowerCase();
-
     if (!keyword) return items;
 
     return items.filter((item) =>
@@ -79,11 +90,9 @@ export default function ListCarType() {
 
   const handleEdit = (item: CarType) => {
     setEditingId(item.typeCarId);
-
     setForm({
       typeName: item.typeName,
     });
-
     setOpenModal(true);
   };
 
@@ -91,7 +100,7 @@ export default function ListCarType() {
     const typeName = form.typeName.trim();
 
     if (!typeName) {
-      alert('กรุณากรอกชื่อประเภทรถ');
+      toast.warning('กรุณากรอกชื่อประเภทรถ');
       return;
     }
 
@@ -104,7 +113,7 @@ export default function ListCarType() {
 
       if (editingId !== null) {
         await api.put(`/api/cars/type/${editingId}`, payload);
-        toast.success('อัพเดทประเภทรถสำเร็จ');
+        toast.success('อัปเดตประเภทรถสำเร็จ');
       } else {
         await api.post('/api/cars/type', payload);
         toast.success('เพิ่มประเภทรถสำเร็จ');
@@ -114,7 +123,7 @@ export default function ListCarType() {
       setEditingId(null);
       setForm(initialForm);
 
-      await fetchData();
+      await fetchData(true);
     } catch (error) {
       console.error('บันทึกข้อมูลไม่สำเร็จ:', error);
 
@@ -148,7 +157,7 @@ export default function ListCarType() {
       setDeleteModalOpen(false);
       setDeleteItem(null);
 
-      await fetchData();
+      await fetchData(true);
     } catch (error) {
       console.error('ลบประเภทรถไม่สำเร็จ:', error);
 
@@ -161,156 +170,179 @@ export default function ListCarType() {
       setDeletingId(null);
     }
   };
+
   return (
     <>
-      <div className="space-y-6">
-        {/* ================= HEADER ================= */}
-        <div className="bg-linear-to-r relative overflow-hidden rounded-3xl border border-gray-100 from-white via-white to-blue-50/70 p-6 shadow-sm dark:border-white/10 dark:from-gray-900 dark:via-gray-900 dark:to-blue-950/20">
-          {/* Glow */}
-          <div className="pointer-events-none absolute -right-16 -top-16 h-52 w-52 rounded-full bg-blue-500/10 blur-3xl" />
+      <div className="relative mx-auto w-full max-w-[1600px] space-y-6">
+        {/* SUBTLE AMBIENT BACKDROP */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-x-0 top-16 -z-10 mx-auto h-72 max-w-5xl rounded-full bg-gradient-to-r from-blue-500/[0.04] via-indigo-500/[0.04] to-violet-500/[0.04] blur-3xl"
+        />
 
-          <div className="bg-linear-to-r relative overflow-hidden rounded-3xl border border-gray-100 from-white via-white to-blue-50/70 p-6 shadow-sm dark:border-white/10 dark:from-gray-900 dark:via-gray-900 dark:to-blue-950/20">
-            {/* Glow */}
-            <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-blue-500/10 blur-3xl" />
-            <div className="pointer-events-none absolute -bottom-24 left-24 h-52 w-52 rounded-full bg-indigo-500/5 blur-3xl" />
+        {/* ================= HEADER CARD ================= */}
+        <section className="border-border/80 bg-card text-card-foreground relative overflow-hidden rounded-3xl border shadow-sm">
+          {/* TOP GRADIENT ACCENT BAR */}
+          <div
+            aria-hidden="true"
+            className="h-1.5 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600"
+          />
 
-            <div className="relative space-y-6">
-              {/* HEADER */}
-              <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-                <div className="flex items-center gap-4">
-                  <div className="relative">
-                    <div className="absolute inset-0 rounded-2xl bg-blue-500/20 blur-lg" />
+          <div
+            aria-hidden="true"
+            className="bg-blue-500/12 pointer-events-none absolute -right-20 -top-20 h-56 w-56 rounded-full blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-24 left-1/3 h-48 w-48 rounded-full bg-indigo-500/10 blur-3xl"
+          />
 
-                    <div className="bg-linear-to-br relative flex h-14 w-14 items-center justify-center rounded-2xl from-blue-500 to-indigo-600 text-white shadow-lg shadow-blue-500/20">
-                      <CarFront className="h-7 w-7" />
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h1 className="text-xl font-semibold text-gray-900 dark:text-white">
-                        ประเภทรถ
-                      </h1>
-
-                      <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-medium text-blue-600 dark:bg-blue-500/10 dark:text-blue-400">
-                        Cars Type
-                      </span>
-                    </div>
-
-                    <p className="mt-1.5 text-sm text-gray-500 dark:text-gray-400">
-                      จัดการและกำหนดประเภทของยานพาหนะภายในระบบ
-                    </p>
-                  </div>
+          <div className="relative space-y-5 bg-gradient-to-br from-blue-500/[0.06] via-indigo-500/[0.02] to-transparent p-5 sm:p-6">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-4">
+                <div className="h-13 w-13 flex shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 text-white shadow-lg shadow-blue-600/25 ring-1 ring-inset ring-white/30 sm:h-14 sm:w-14">
+                  <CarFront
+                    className="h-6 w-6 sm:h-7 sm:w-7"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleCreate}
-                  className="bg-linear-to-r group inline-flex items-center justify-center gap-2 rounded-2xl from-blue-500 via-blue-600 to-indigo-600 px-5 py-3 text-sm font-medium text-white shadow-lg shadow-blue-500/20 transition duration-200 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-blue-500/25 active:translate-y-0"
-                >
-                  <CirclePlus className="h-4 w-4 transition-transform group-hover:rotate-90" />
-                  เพิ่มประเภทรถ
-                </button>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-900 bg-clip-text text-xl font-extrabold tracking-tight text-transparent sm:text-2xl dark:from-white dark:via-blue-100 dark:to-indigo-200">
+                      จัดการประเภทรถ
+                    </h1>
+
+                    <span className="shadow-2xs inline-flex shrink-0 items-center gap-1 rounded-full border border-blue-500/25 bg-gradient-to-r from-blue-500/15 via-indigo-500/15 to-violet-500/15 px-2.5 py-0.5 text-[11px] font-bold text-blue-800 dark:border-blue-400/25 dark:text-blue-200">
+                      <Sparkles
+                        className="h-3 w-3 text-blue-600 dark:text-blue-400"
+                        aria-hidden="true"
+                      />
+                      Cars Type
+                    </span>
+                  </div>
+
+                  <p className="text-muted-foreground mt-1 text-xs sm:text-sm">
+                    กำหนดและจัดการหมวดหมู่ประเภทรถยนต์ภายในระบบยานพาหนะ
+                  </p>
+                </div>
               </div>
 
-              {/* KPI */}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {/* TOTAL */}
-                <div className="group relative overflow-hidden rounded-2xl border border-gray-100 bg-white/80 p-5 shadow-sm backdrop-blur transition hover:-translate-y-0.5 hover:shadow-md dark:border-white/10 dark:bg-white/5">
-                  <div className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-blue-500/10 blur-2xl" />
+              <button
+                type="button"
+                onClick={handleCreate}
+                className="group inline-flex h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 px-5 text-xs font-bold text-white shadow-md shadow-blue-600/25 ring-1 ring-inset ring-white/25 transition-all duration-200 hover:-translate-y-0.5 hover:from-blue-700 hover:via-indigo-700 hover:to-violet-700 hover:shadow-lg hover:shadow-blue-600/30 active:translate-y-0 sm:w-auto sm:text-sm"
+              >
+                <CirclePlus
+                  className="h-4 w-4 transition-transform duration-200 group-hover:rotate-90"
+                  aria-hidden="true"
+                />
+                <span>เพิ่มประเภทรถ</span>
+              </button>
+            </div>
 
-                  <div className="relative flex items-center justify-between">
-                    <div>
-                      <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
-                        ประเภทรถทั้งหมด
-                      </p>
+            {/* KPI STAT CARDS */}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div className="border-border/80 bg-card/85 shadow-2xs group relative overflow-hidden rounded-2xl border p-4 transition-all hover:-translate-y-0.5 hover:border-blue-500/30 hover:shadow-md">
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-blue-500 to-indigo-500"
+                />
 
-                      <div className="mt-2 flex items-end gap-2">
-                        <span className="text-3xl font-semibold tracking-tight text-gray-900 dark:text-white">
-                          {items.length}
-                        </span>
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-muted-foreground text-xs font-medium">
+                      ประเภทรถทั้งหมด
+                    </p>
+                    <p className="text-foreground mt-0.5 text-xl font-extrabold tabular-nums">
+                      {loading ? '...' : items.length.toLocaleString('th-TH')}{' '}
+                      <span className="text-muted-foreground text-xs font-semibold">
+                        รายการ
+                      </span>
+                    </p>
+                  </div>
 
-                        <span className="pb-1 text-xs text-gray-400">
-                          รายการ
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 transition group-hover:scale-105 dark:bg-blue-500/10 dark:text-blue-400">
-                      <CarFront className="h-5 w-5" />
-                    </div>
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500/15 to-indigo-500/15 text-blue-700 ring-1 ring-inset ring-blue-500/25 dark:text-blue-300">
+                    <CarFront className="h-5 w-5" aria-hidden="true" />
                   </div>
                 </div>
+              </div>
 
-                {/* SEARCH RESULT */}
-                <div className="group relative overflow-hidden rounded-2xl border border-indigo-100 bg-indigo-50/60 p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-indigo-500/10 dark:bg-indigo-500/10">
-                  <div className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-indigo-500/10 blur-2xl" />
+              <div className="to-card shadow-2xs group relative overflow-hidden rounded-2xl border border-indigo-500/25 bg-gradient-to-br from-indigo-500/[0.08] via-violet-500/[0.04] p-4 transition-all hover:-translate-y-0.5 hover:border-indigo-500/40 hover:shadow-md">
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-indigo-500 to-violet-500"
+                />
 
-                  <div className="relative flex items-center justify-between">
-                    <div>
-                      <p className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
-                        รายการที่แสดง
-                      </p>
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">
+                      รายการที่แสดงผล
+                    </p>
+                    <p className="mt-0.5 text-xl font-extrabold tabular-nums text-indigo-800 dark:text-indigo-200">
+                      {loading
+                        ? '...'
+                        : filteredItems.length.toLocaleString('th-TH')}{' '}
+                      <span className="text-xs font-semibold text-indigo-600/80 dark:text-indigo-300/80">
+                        รายการ
+                      </span>
+                    </p>
+                  </div>
 
-                      <div className="mt-2 flex items-end gap-2">
-                        <span className="text-3xl font-semibold tracking-tight text-indigo-700 dark:text-indigo-300">
-                          {filteredItems.length}
-                        </span>
-
-                        <span className="pb-1 text-xs text-indigo-400">
-                          รายการ
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/80 text-indigo-600 shadow-sm transition group-hover:scale-105 dark:bg-white/5 dark:text-indigo-400">
-                      <Search className="h-5 w-5" />
-                    </div>
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500/15 to-violet-500/15 text-indigo-700 ring-1 ring-inset ring-indigo-500/25 dark:text-indigo-300">
+                    <ListFilter className="h-5 w-5" aria-hidden="true" />
                   </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* ================= CONTENT ================= */}
-        <div className="overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-sm dark:border-white/10 dark:bg-white/5">
+        {/* ================= CONTENT SECTION ================= */}
+        <section className="border-border/80 bg-card relative overflow-hidden rounded-2xl border shadow-sm">
+          <div
+            aria-hidden="true"
+            className="h-1 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600"
+          />
+
           {/* Toolbar */}
-          <div className="flex flex-col gap-4 border-b border-gray-100 p-5 sm:flex-row sm:items-center sm:justify-between dark:border-white/10">
+          <div className="border-border/80 flex flex-col gap-4 border-b bg-gradient-to-r from-blue-500/[0.06] via-indigo-500/[0.03] to-transparent px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <div>
-              <h2 className="font-semibold text-gray-900 dark:text-white">
-                รายการประเภทรถ
+              <h2 className="bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-900 bg-clip-text text-sm font-extrabold tracking-tight text-transparent sm:text-base dark:from-white dark:via-blue-100 dark:to-indigo-200">
+                รายการประเภทรถทั้งหมด
               </h2>
 
-              <p className="mt-1 text-xs text-gray-500">
-                พบ {filteredItems.length} รายการ
+              <p className="text-muted-foreground text-xs">
+                พบ {filteredItems.length.toLocaleString('th-TH')} รายการในระบบ
               </p>
             </div>
 
             {/* Search */}
             <div className="relative w-full sm:w-80">
-              {/* Search Icon */}
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+              <Search
+                className="text-muted-foreground pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
+                aria-hidden="true"
+              />
 
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="ค้นหาชื่อประเภทรถ..."
-                className={`w-full rounded-xl border border-gray-200 bg-gray-50/70 py-2.5 pl-10 text-sm text-gray-700 outline-none transition-all duration-200 placeholder:text-gray-400 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-500/10 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 ${
-                  search ? 'pr-11' : 'pr-4'
+                className={`border-border bg-background text-foreground placeholder:text-muted-foreground shadow-2xs h-10 w-full rounded-xl border pl-10 text-sm outline-none transition-all hover:border-blue-500/40 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 ${
+                  search ? 'pr-10' : 'pr-4'
                 }`}
               />
 
-              {/* Clear Button */}
               {search && (
                 <button
                   type="button"
                   onClick={() => setSearch('')}
                   title="ล้างการค้นหา"
                   aria-label="ล้างการค้นหา"
-                  className="group absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-gray-400 transition-all duration-200 hover:bg-red-50 hover:text-red-500 active:scale-90 dark:hover:bg-red-500/10 dark:hover:text-red-400"
+                  className="text-muted-foreground absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg transition hover:bg-rose-500/10 hover:text-rose-600"
                 >
-                  <X className="h-4 w-4 transition-transform duration-200 group-hover:rotate-90" />
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -324,39 +356,42 @@ export default function ListCarType() {
             onEdit={handleEdit}
             onDelete={handleDelete}
           />
-        </div>
+        </section>
       </div>
 
-      {/* ================= MODAL ================= */}
+      {/* ================= CREATE / EDIT MODAL ================= */}
       {openModal && (
-        <div className="z-99999 fixed inset-0 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
           <div
             className="absolute inset-0"
             onClick={() => !saving && setOpenModal(false)}
           />
 
-          <div className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-white/20 bg-white shadow-2xl dark:border-white/10 dark:bg-gray-900">
-            {/* Modal Header */}
-            <div className="relative border-b border-gray-100 px-6 py-5 dark:border-white/10">
-              <div className="absolute right-0 top-0 h-24 w-24 rounded-full bg-blue-500/10 blur-2xl" />
+          <div className="border-border/80 bg-card text-card-foreground relative z-10 w-full max-w-lg overflow-hidden rounded-3xl border shadow-2xl">
+            <div
+              aria-hidden="true"
+              className="h-1.5 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600"
+            />
 
-              <div className="relative flex items-start justify-between">
+            {/* Modal Header */}
+            <div className="border-border/70 relative overflow-hidden border-b bg-gradient-to-r from-blue-500/[0.08] via-indigo-500/[0.04] to-transparent px-6 py-5">
+              <div className="relative flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-500/10">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 text-white shadow-md shadow-blue-600/20">
                     {editingId ? (
-                      <Pencil className="h-5 w-5" />
+                      <Pencil className="h-5 w-5" aria-hidden="true" />
                     ) : (
-                      <CirclePlus className="h-5 w-5" />
+                      <CirclePlus className="h-5 w-5" aria-hidden="true" />
                     )}
                   </div>
 
                   <div>
-                    <h3 className="font-semibold text-gray-900 dark:text-white">
-                      {editingId ? 'แก้ไขประเภทรถ' : 'เพิ่มประเภทรถ'}
+                    <h3 className="text-foreground text-base font-extrabold">
+                      {editingId ? 'แก้ไขประเภทรถ' : 'เพิ่มประเภทรถใหม่'}
                     </h3>
 
-                    <p className="mt-0.5 text-xs text-gray-500">
-                      กรุณากรอกข้อมูลให้ครบถ้วน
+                    <p className="text-muted-foreground mt-0.5 text-xs">
+                      กรอกชื่อประเภทรถยนต์ให้ชัดเจน
                     </p>
                   </div>
                 </div>
@@ -365,42 +400,46 @@ export default function ListCarType() {
                   type="button"
                   disabled={saving}
                   onClick={() => setOpenModal(false)}
-                  className="flex h-9 w-9 items-center justify-center rounded-xl text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-white/10"
+                  aria-label="ปิดหน้าต่าง"
+                  className="border-border bg-background text-muted-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition hover:border-rose-500/35 hover:bg-rose-500/10 hover:text-rose-600 disabled:opacity-50"
                 >
-                  <X className="h-5 w-5" />
+                  <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
             </div>
 
             {/* Form */}
-            <div className="space-y-5 p-6">
-              {/* Name */}
-              <div>
-                <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                  ชื่อประเภทรถ
-                </label>
+            <div className="p-6">
+              <label className="text-foreground mb-1.5 block text-xs font-semibold">
+                ชื่อประเภทรถ <span className="text-rose-500">*</span>
+              </label>
 
-                <input
-                  value={form.typeName}
-                  onChange={(e) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      typeName: e.target.value,
-                    }))
+              <input
+                value={form.typeName}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    typeName: e.target.value,
+                  }))
+                }
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !saving) {
+                    e.preventDefault();
+                    void handleSave();
                   }
-                  placeholder="เช่น รถยนต์นั่งส่วนบุคคล"
-                  className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-white/10 dark:bg-white/5"
-                />
-              </div>
+                }}
+                placeholder="เช่น รถยนต์นั่งส่วนบุคคล, รถตู้, รถกระบะ"
+                className="border-border bg-background text-foreground placeholder:text-muted-foreground shadow-2xs h-11 w-full rounded-xl border px-4 text-sm font-medium outline-none transition-all hover:border-blue-500/40 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+              />
             </div>
 
             {/* Actions */}
-            <div className="flex justify-end gap-3 border-t border-gray-100 bg-gray-50/60 px-6 py-4 dark:border-white/10 dark:bg-white/5">
+            <div className="border-border/80 bg-muted/25 flex justify-end gap-2.5 border-t px-6 py-4">
               <button
                 type="button"
                 disabled={saving}
                 onClick={() => setOpenModal(false)}
-                className="rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-medium text-gray-600 transition hover:bg-gray-50 disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-300"
+                className="border-border bg-background text-muted-foreground hover:bg-muted shadow-2xs inline-flex h-10 items-center justify-center rounded-xl border px-5 text-xs font-semibold transition disabled:opacity-50"
               >
                 ยกเลิก
               </button>
@@ -409,17 +448,17 @@ export default function ListCarType() {
                 type="button"
                 disabled={saving}
                 onClick={handleSave}
-                className="bg-linear-to-r inline-flex min-w-28 items-center justify-center gap-2 rounded-xl from-blue-500 via-blue-600 to-indigo-600 px-5 py-2.5 text-sm font-medium text-white shadow-md transition hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex h-10 min-w-28 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 px-5 text-xs font-bold text-white shadow-md shadow-blue-600/25 transition hover:-translate-y-0.5 hover:from-blue-700 hover:via-indigo-700 hover:to-violet-700 disabled:pointer-events-none disabled:opacity-60"
               >
                 {saving ? (
                   <>
-                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                    กำลังบันทึก
+                    <LoaderCircle className="h-4 w-4 animate-spin" />
+                    <span>กำลังบันทึก...</span>
                   </>
                 ) : (
                   <>
-                    <Check className="h-4 w-4" />
-                    บันทึก
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                    <span>บันทึก</span>
                   </>
                 )}
               </button>
@@ -428,55 +467,42 @@ export default function ListCarType() {
         </div>
       )}
 
+      {/* ================= DELETE CONFIRMATION MODAL ================= */}
       <Modal
         isOpen={deleteModalOpen}
         onClose={() => {
           if (deletingId !== null) return;
-
           setDeleteModalOpen(false);
           setDeleteItem(null);
         }}
-        className="max-w-120 p-0"
+        className="max-w-md overflow-hidden p-0"
       >
-        <div className="overflow-hidden rounded-3xl bg-white dark:bg-gray-900">
-          {/* HEADER */}
-          <div className="border-b border-gray-100 px-6 py-5 dark:border-white/10">
-            <div className="flex items-center gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400">
-                <Trash2 className="h-5 w-5" />
-              </div>
+        <div className="h-1.5 w-full bg-gradient-to-r from-blue-600 via-rose-500 to-red-600" />
 
-              <div>
-                <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-                  ยืนยันการลบ
-                </h3>
-
-                <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                  กรุณาตรวจสอบข้อมูลก่อนดำเนินการ
-                </p>
-              </div>
-            </div>
+        <div className="p-6 text-center sm:p-7">
+          <div className="relative mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-lg shadow-rose-500/25 ring-1 ring-inset ring-white/25">
+            <Trash2 className="h-6 w-6" aria-hidden="true" />
           </div>
 
-          {/* BODY */}
-          <div className="px-6 py-6">
-            <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">
-              คุณต้องการลบประเภทรถ
-            </p>
+          <h3 className="text-foreground text-lg font-extrabold">
+            ยืนยันการลบประเภทรถ
+          </h3>
 
-            <div className="mt-3 rounded-2xl border border-red-100 bg-red-50/70 px-4 py-4 dark:border-red-500/10 dark:bg-red-500/10">
-              <p className="text-center font-semibold text-red-700 dark:text-red-400">
-                {deleteItem?.typeName}
-              </p>
-            </div>
+          <p className="text-muted-foreground mt-1 text-xs">
+            กรุณาตรวจสอบชื่อประเภทรถด้านล่างก่อนยืนยันการลบ
+          </p>
 
-            <p className="mt-4 text-xs text-gray-400">
-              เมื่อลบแล้ว ข้อมูลนี้จะไม่แสดงในรายการประเภทรถอีก
+          <div className="mt-4 rounded-2xl border border-rose-500/25 bg-rose-500/10 px-4 py-3.5">
+            <p className="text-sm font-bold text-rose-700 dark:text-rose-300">
+              {deleteItem?.typeName || '-'}
             </p>
           </div>
 
-          {/* ACTION */}
-          <div className="flex justify-end gap-3 border-t border-gray-100 bg-gray-50/70 px-6 py-4 dark:border-white/10 dark:bg-white/5">
+          <p className="text-muted-foreground mt-3.5 text-xs">
+            เมื่อยืนยันการลบแล้ว ข้อมูลนี้จะไม่แสดงในรายการประเภทรถอีก
+          </p>
+
+          <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-center">
             <button
               type="button"
               disabled={deletingId !== null}
@@ -484,7 +510,7 @@ export default function ListCarType() {
                 setDeleteModalOpen(false);
                 setDeleteItem(null);
               }}
-              className="rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-medium text-gray-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-300"
+              className="border-border bg-background text-muted-foreground hover:bg-muted inline-flex h-10 flex-1 items-center justify-center rounded-xl border px-4 text-xs font-semibold transition disabled:opacity-50"
             >
               ยกเลิก
             </button>
@@ -493,17 +519,17 @@ export default function ListCarType() {
               type="button"
               disabled={deletingId !== null}
               onClick={confirmDelete}
-              className="min-w-27.5 inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-red-700 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-500 to-red-600 px-4 text-xs font-bold text-white shadow-md shadow-rose-500/25 transition hover:from-rose-600 hover:to-red-700 disabled:opacity-60"
             >
               {deletingId !== null ? (
                 <>
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                  กำลังลบ
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                  <span>กำลังลบ...</span>
                 </>
               ) : (
                 <>
-                  <Trash2 className="h-4 w-4" />
-                  ยืนยันลบ
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  <span>ยืนยันลบ</span>
                 </>
               )}
             </button>

@@ -1,6 +1,6 @@
 'use client';
 
-import { CarUsageItem } from '@/types/carUsageType';
+import type { CarUsageItem } from '@/types/carUsageType';
 import {
   formatBookingDate,
   formatDateTime,
@@ -8,17 +8,29 @@ import {
 } from '@/utils/formatters';
 
 import {
-  ArrowLeft,
-  ArrowRight,
+  Building2,
+  CalendarDays,
   CarFront,
+  CheckCircle2,
+  Clock3,
+  Fuel,
   Gauge,
   MapPin,
   Pencil,
+  SearchX,
+  Sparkles,
   UserRound,
 } from 'lucide-react';
 
+import TablePagination from '@/components/common/TablePagination';
+
+type OilUsageTableItem = CarUsageItem & {
+  carName?: string | null;
+  carBrandName?: string | null;
+};
+
 type UsageTableProps = {
-  data: CarUsageItem[];
+  data: OilUsageTableItem[];
   isLoading: boolean;
 
   currentPage: number;
@@ -29,10 +41,37 @@ type UsageTableProps = {
   onPageChange: (page: number) => void;
   onRowsPerPageChange: (rows: number) => void;
 
-  onCreateUsage?: (item: CarUsageItem) => void;
-  onEdit?: (item: CarUsageItem) => void;
-  onDelete?: (item: CarUsageItem) => void;
+  onCreateUsage?: (item: OilUsageTableItem) => void;
+  onEdit?: (item: OilUsageTableItem) => void;
+  onDelete?: (item: OilUsageTableItem) => void;
 };
+
+const thClass =
+  'border-b border-border/80 bg-gradient-to-b from-muted/90 to-muted/60 px-4 py-3.5 text-left text-xs font-semibold tracking-wide text-muted-foreground backdrop-blur-md';
+
+const tdClass = 'px-4 py-3.5 align-top';
+
+function getTableScrollHeightClass(
+  rowsPerPage: number,
+  visibleCount: number,
+  isLoading: boolean,
+): string {
+  const baseMinHeight = 'min-h-[380px] xl:min-h-[420px]';
+
+  if (isLoading || visibleCount === 0) {
+    return `${baseMinHeight} h-auto`;
+  }
+
+  if (rowsPerPage <= 10 || visibleCount <= 10) {
+    return `${baseMinHeight} h-auto max-h-none`;
+  }
+
+  if (rowsPerPage <= 50) {
+    return `${baseMinHeight} max-h-[72vh]`;
+  }
+
+  return `${baseMinHeight} max-h-[78vh]`;
+}
 
 export default function UsageTable({
   data,
@@ -49,484 +88,679 @@ export default function UsageTable({
   onCreateUsage,
   onEdit,
 }: UsageTableProps) {
+  const safeTotalPages = Math.max(1, totalPages);
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), safeTotalPages);
+
+  const scrollContainerHeightClass = getTableScrollHeightClass(
+    rowsPerPage,
+    data.length,
+    isLoading,
+  );
+
   return (
-    <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
-      <div className="overflow-x-auto">
-        <table className="min-w-330 w-full">
-          <thead>
-            <tr className="border-b border-gray-100 bg-gray-50/80 text-left dark:border-white/10 dark:bg-white/5">
-              <th className="w-16 px-4 py-3.5 text-[11px] font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-                #
-              </th>
+    <section className="border-border/80 bg-card relative flex min-w-0 flex-col overflow-hidden rounded-2xl border shadow-sm transition-all duration-300">
+      {/* TOP GRADIENT ACCENT LINE */}
+      <div
+        aria-hidden="true"
+        className="h-1 w-full bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500"
+      />
 
-              <th className="min-w-56 px-5 py-4 text-xs font-semibold text-gray-500">
-                พนักงานขับรถ
-              </th>
+      {/* TABLE SECTION HEADER */}
+      <div className="border-border/80 flex flex-wrap items-center justify-between gap-3 border-b bg-gradient-to-r from-amber-500/[0.06] via-orange-500/[0.03] to-transparent px-4 py-3.5 sm:px-6">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500 text-white shadow-md shadow-orange-500/20 ring-1 ring-inset ring-white/25">
+            <Fuel className="h-5 w-5" aria-hidden="true" />
+          </div>
 
-              <th className="min-w-64 px-5 py-4 text-xs font-semibold text-gray-500">
-                ข้อมูลรถ
-              </th>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="bg-gradient-to-r from-slate-900 via-amber-950 to-orange-900 bg-clip-text text-sm font-extrabold tracking-tight text-transparent sm:text-base dark:from-white dark:via-amber-100 dark:to-orange-200">
+                ตารางบันทึกการเติมน้ำมันและระยะทาง
+              </h2>
 
-              <th className="min-w-64 px-5 py-4 text-xs font-semibold text-gray-500">
-                วันที่จอง / เวลา
-              </th>
-              <th className="min-w-64 px-5 py-4 text-xs font-semibold text-gray-500">
-                วันเวลาเดินทาง / กลับ
-              </th>
+              <span className="shadow-2xs hidden items-center gap-1 rounded-full border border-amber-500/25 bg-gradient-to-r from-amber-500/15 to-orange-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-amber-800 sm:inline-flex dark:border-amber-400/25 dark:text-amber-200">
+                <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                เชื้อเพลิง & เลขไมล์
+              </span>
+            </div>
 
-              <th className="min-w-56 px-5 py-4 text-xs font-semibold text-gray-500">
-                เลขไมล์
-              </th>
+            <p className="text-muted-foreground text-xs">
+              ตรวจสอบข้อมูลการใช้น้ำมันเชื้อเพลิง เลขไมล์เริ่มต้น-สิ้นสุด
+              และระยะทางปฏิบัติงาน
+            </p>
+          </div>
+        </div>
 
-              <th className="min-w-72 px-5 py-4 text-xs font-semibold text-gray-500">
-                หน่วยงาน / สถานที่
-              </th>
+        <div className="flex items-center gap-2">
+          <span className="border-border/70 bg-background/80 text-muted-foreground hidden rounded-xl border px-3 py-1.5 text-xs font-medium tabular-nums sm:inline-flex">
+            หน้าละ{' '}
+            <strong className="mx-1 text-orange-700 dark:text-amber-300">
+              {rowsPerPage}
+            </strong>{' '}
+            รายการ
+          </span>
 
-              <th className="min-w-48 px-5 py-4 text-right text-xs font-semibold text-gray-500">
-                จัดการ
-              </th>
-            </tr>
-          </thead>
+          <div className="shadow-2xs inline-flex items-center gap-2 rounded-xl border border-amber-500/25 bg-gradient-to-r from-amber-500/10 to-orange-500/10 px-3 py-1.5 text-xs font-semibold">
+            <span className="h-2 w-2 rounded-full bg-amber-500" />
+            <span className="text-muted-foreground">ทั้งหมด</span>
+            <span className="tabular-nums text-orange-700 dark:text-amber-300">
+              {isLoading ? '...' : totalItems.toLocaleString('th-TH')}
+            </span>
+            <span className="text-muted-foreground">รายการ</span>
+          </div>
+        </div>
+      </div>
 
-          <tbody className="divide-y divide-gray-100 dark:divide-white/5">
-            {isLoading ? (
-              <LoadingRow />
-            ) : data.length === 0 ? (
-              <EmptyRow />
-            ) : (
-              data.map((item, index) => {
-                const kmGo = Number(item.kmGo ?? 0);
-                const kmBack = Number(item.kmBack ?? 0);
+      {/* ================= DESKTOP TABLE (AUTO-FIT HEIGHT BY PAGINATION) ================= */}
+      <div className="hidden flex-1 xl:block">
+        <div
+          className={`w-full overflow-x-auto overflow-y-auto overscroll-contain transition-all duration-300 ${scrollContainerHeightClass}`}
+        >
+          <table className="w-full min-w-[1360px] border-collapse">
+            <thead className="sticky top-0 z-10 shadow-[0_1px_0_0_var(--border)]">
+              <tr>
+                <th className={`${thClass} w-14 text-center`}>#</th>
+                <th className={`${thClass} min-w-48`}>พนักงานขับรถ</th>
+                <th className={`${thClass} min-w-56`}>ข้อมูลยานพาหนะ</th>
+                <th className={`${thClass} min-w-56`}>กำหนดการจอง</th>
+                <th className={`${thClass} min-w-52`}>เวลาเดินทางจริง</th>
+                <th className={`${thClass} min-w-52`}>บันทึกเลขไมล์</th>
+                <th className={`${thClass} min-w-60`}>หน่วยงาน / สถานที่</th>
+                <th className={`${thClass} min-w-36 text-right`}>จัดการ</th>
+              </tr>
+            </thead>
 
-                const totalKm =
-                  kmGo > 0 && kmBack > 0 ? Math.max(0, kmBack - kmGo) : 0;
+            <tbody className="divide-border/70 divide-y">
+              {isLoading ? (
+                <DesktopSkeletonRows rows={Math.min(rowsPerPage, 5)} />
+              ) : data.length === 0 ? (
+                <EmptyTableRow />
+              ) : (
+                data.map((item, index) => {
+                  const rowIndex =
+                    (safeCurrentPage - 1) * rowsPerPage + index + 1;
+                  const kmGo = Number(item.kmGo ?? 0);
+                  const kmBack = Number(item.kmBack ?? 0);
+                  const totalKm =
+                    kmGo > 0 && kmBack > 0 ? Math.max(0, kmBack - kmGo) : 0;
 
-                return (
-                  <tr
-                    key={item.bookingId}
-                    className="dark:hover:bg-white/3 group transition-colors duration-150 hover:bg-blue-50/30"
-                  >
-                    {/* INDEX */}
-                    <td className="px-5 py-4">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-100 text-xs font-semibold text-gray-600 dark:bg-white/10 dark:text-gray-300">
-                        {(currentPage - 1) * rowsPerPage + index + 1}
-                      </div>
-                    </td>
+                  const carTitle =
+                    item.carName?.trim() ||
+                    [item.carBrand, item.carBrandSub]
+                      .filter(Boolean)
+                      .join(' ')
+                      .trim() ||
+                    'ไม่ระบุข้อมูลรถ';
 
-                    {/* DRIVER */}
-                    <td className="px-4 py-4">
-                      <div className="dark:bg-white/3 min-w-48 overflow-hidden rounded-xl border border-gray-200 bg-gray-50/60 dark:border-gray-800">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-300">
-                          <UserRound className="h-4 w-4" />
-                        </div>
-
-                        <div className="min-w-0">
-                          <p className="max-w-44 truncate text-sm font-semibold text-gray-900 dark:text-white">
-                            {item.driverName || '-'}
-                          </p>
-
-                          <p className="mt-1 text-[10px] font-medium text-gray-400">
-                            รหัส {item.driverCode || '-'}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-
-                    {/* CAR */}
-                    <td className="px-4 py-4">
-                      <div className="flex min-w-56 items-start gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 shadow-sm dark:bg-blue-500/10 dark:text-blue-300">
-                          <CarFront className="h-5 w-5" />
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p
-                              className="max-w-52 truncate text-sm font-bold text-gray-900 dark:text-white"
-                              title={[item.carBrand, item.carBrandSub]
-                                .filter(Boolean)
-                                .join(' ')}
-                            >
-                              {[item.carBrand, item.carBrandSub]
-                                .filter(Boolean)
-                                .join(' ') || 'ไม่ระบุข้อมูลรถ'}
-                            </p>
-
-                            {item.carCode && (
-                              <span className="rounded-lg bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-600 dark:bg-blue-500/10 dark:text-blue-300">
-                                {item.carCode}
-                              </span>
-                            )}
-                          </div>
-
-                          <span className="mt-2 inline-flex rounded-lg bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-700 dark:bg-white/10 dark:text-gray-300">
-                            ทะเบียน {item.licensePlate || '-'}
-                          </span>
-                        </div>
-                      </div>
-                    </td>
-
-                    {/* DATE BOOKING */}
-                    <td className="px-5 py-4">
-                      <TravelDateBooking item={item} />
-                    </td>
-                    {/* DATE GO / BACK */}
-                    <td className="px-5 py-4">
-                      <TravelDateTimeBox item={item} />
-                    </td>
-
-                    {/* KM */}
-                    <td className="px-5 py-4">
-                      <div className="min-w-52 overflow-hidden rounded-xl border border-gray-100 bg-gray-50/70 dark:border-white/5 dark:bg-white/5">
-                        {/* ไมล์เริ่ม */}
-                        <div className="flex items-center justify-between gap-4 px-3 py-2">
-                          <div className="flex items-center gap-2 text-xs text-gray-500">
-                            <Gauge className="h-3.5 w-3.5 shrink-0 text-blue-500" />
-                            <span>ไมล์เริ่ม</span>
-                          </div>
-
-                          <span className="whitespace-nowrap text-xs font-semibold text-gray-800 dark:text-gray-200">
-                            {formatNumber(kmGo)} กม.
-                          </span>
-                        </div>
-
-                        {/* ไมล์กลับ */}
-                        <div className="flex items-center justify-between gap-4 border-t border-gray-100 px-3 py-2 dark:border-white/10">
-                          <div className="flex items-center gap-2 text-xs text-gray-500">
-                            <Gauge className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                            <span>ไมล์กลับ</span>
-                          </div>
-
-                          <span className="whitespace-nowrap text-xs font-semibold text-gray-800 dark:text-gray-200">
-                            {formatNumber(kmBack)} กม.
-                          </span>
-                        </div>
-
-                        {/* ระยะทางรวม */}
-                        <div className="flex items-center justify-between gap-4 border-t border-blue-100 bg-blue-50/70 px-3 py-2.5 dark:border-blue-500/10 dark:bg-blue-500/10">
-                          <span className="text-xs font-semibold text-blue-600 dark:text-blue-400">
-                            ระยะทางรวม
-                          </span>
-
-                          <span className="whitespace-nowrap text-sm font-bold text-blue-700 dark:text-blue-300">
-                            {formatNumber(totalKm)} กม.
-                          </span>
-                        </div>
-                      </div>
-                    </td>
-
-                    {/* DEPARTMENT / DESTINATION */}
-                    <td className="px-4 py-4">
-                      <div className="max-w-72 space-y-2.5">
-                        <span className="inline-flex rounded-lg bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">
-                          {item.departmentName || 'ไม่ระบุหน่วยงาน'}
+                  return (
+                    <tr
+                      key={item.bookingId}
+                      className="group transition-colors duration-150 hover:bg-gradient-to-r hover:from-amber-500/[0.04] hover:via-orange-500/[0.02] hover:to-transparent"
+                    >
+                      {/* INDEX */}
+                      <td className={`${tdClass} text-center`}>
+                        <span className="border-border/60 bg-muted/60 text-muted-foreground inline-flex h-7 min-w-7 items-center justify-center rounded-lg border px-1.5 text-xs font-semibold tabular-nums transition-colors group-hover:border-amber-500/35 group-hover:bg-amber-500/10 group-hover:text-amber-800 dark:group-hover:text-amber-300">
+                          {rowIndex}
                         </span>
+                      </td>
 
-                        <div className="flex items-start gap-2">
-                          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                      {/* DRIVER */}
+                      <td className={tdClass}>
+                        <div className="flex items-start gap-2.5">
+                          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500/15 to-orange-500/15 text-amber-700 ring-1 ring-inset ring-amber-500/25 dark:text-amber-300">
+                            <UserRound className="h-4 w-4" aria-hidden="true" />
+                          </div>
 
                           <div className="min-w-0">
-                            <p className="text-[10px] font-medium text-gray-400">
-                              สถานที่เดินทาง
+                            <p
+                              className="text-foreground truncate text-sm font-bold"
+                              title={item.driverName || ''}
+                            >
+                              {item.driverName || '-'}
                             </p>
 
+                            <p className="text-muted-foreground mt-0.5 text-xs tabular-nums">
+                              รหัส:{' '}
+                              <span className="font-medium">
+                                {item.driverCode || '-'}
+                              </span>
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* CAR */}
+                      <td className={tdClass}>
+                        <div className="flex items-start gap-2.5">
+                          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500/15 to-rose-500/15 text-orange-700 ring-1 ring-inset ring-orange-500/25 dark:text-orange-300">
+                            <CarFront className="h-4 w-4" aria-hidden="true" />
+                          </div>
+
+                          <div className="min-w-0 space-y-1">
                             <p
-                              className="mt-0.5 line-clamp-2 text-sm font-medium leading-5 text-gray-700 dark:text-gray-300"
-                              title={item.destination || undefined}
+                              className="text-foreground truncate text-sm font-bold leading-snug"
+                              title={carTitle}
+                            >
+                              {carTitle}
+                            </p>
+
+                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                              <span className="shadow-2xs inline-flex items-center rounded-md border border-slate-300/90 bg-gradient-to-b from-white to-slate-100 px-2 py-0.5 text-[11px] font-bold tabular-nums text-slate-800 dark:border-slate-700 dark:from-slate-800 dark:to-slate-900 dark:text-slate-100">
+                                {item.licensePlate || '-'}
+                              </span>
+
+                              {item.carCode && (
+                                <span className="inline-flex items-center rounded-md bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-amber-800 ring-1 ring-inset ring-amber-500/25 dark:text-amber-300">
+                                  {item.carCode}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* BOOKING SCHEDULE */}
+                      <td className={tdClass}>
+                        <BookingScheduleCard item={item} />
+                      </td>
+
+                      {/* ACTUAL TRAVEL TIME */}
+                      <td className={tdClass}>
+                        <ActualTravelTimeCard item={item} />
+                      </td>
+
+                      {/* MILEAGE / KM */}
+                      <td className={tdClass}>
+                        <MileageSummaryCard
+                          kmGo={kmGo}
+                          kmBack={kmBack}
+                          totalKm={totalKm}
+                        />
+                      </td>
+
+                      {/* DEPARTMENT & DESTINATION */}
+                      <td className={tdClass}>
+                        <div className="max-w-xs space-y-2">
+                          <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/20 bg-gradient-to-r from-amber-500/10 to-orange-500/10 px-2.5 py-1 text-xs font-semibold text-amber-900 dark:border-amber-400/25 dark:text-amber-200">
+                            <Building2
+                              className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400"
+                              aria-hidden="true"
+                            />
+                            <span className="line-clamp-1">
+                              {item.departmentName || 'ไม่ระบุหน่วยงาน'}
+                            </span>
+                          </span>
+
+                          <div className="flex items-start gap-1.5">
+                            <MapPin
+                              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500"
+                              aria-hidden="true"
+                            />
+                            <p
+                              className="text-foreground/90 line-clamp-2 text-xs font-medium leading-relaxed"
+                              title={item.destination || ''}
                             >
                               {item.destination || '-'}
                             </p>
                           </div>
                         </div>
-                      </div>
-                    </td>
+                      </td>
 
-                    {/* ACTION */}
-                    <td className="px-5 py-4">
-                      <div className="flex min-w-40 justify-end">
-                        {!item.hasUsage ? (
-                          /* ================= ยังไม่ได้ลงรายละเอียด ================= */
-                          <div className="flex flex-col items-end gap-1.5">
-                            <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
-                              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                              รอลงข้อมูล
-                            </span>
-
-                            <button
-                              type="button"
-                              onClick={() => onCreateUsage?.(item)}
-                              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-700"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                              ลงรายละเอียด
-                            </button>
-                          </div>
-                        ) : (
-                          /* ================= ลงรายละเอียดแล้ว ================= */
-                          <div className="flex flex-col items-end gap-1.5">
-                            <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
-                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                              บันทึกข้อมูลแล้ว
-                            </span>
-
-                            <div className="flex items-center gap-1.5">
-                              {/* EDIT */}
-                              <button
-                                type="button"
-                                onClick={() => onEdit?.(item)}
-                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-blue-100 bg-blue-50 px-3 text-xs font-semibold text-blue-600 transition hover:bg-blue-100 dark:border-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300"
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                                แก้ไข
-                              </button>
-
-                              {/* DELETE */}
-                              {/* <button
-                                type="button"
-                                onClick={() => onDelete?.(item)}
-                                title="ลบข้อมูลการใช้งาน"
-                                aria-label="ลบข้อมูลการใช้งาน"
-                                className="group/btn flex h-9 w-9 items-center justify-center rounded-xl border border-red-100 bg-red-50 text-red-500 transition-all hover:border-red-200 hover:bg-red-100 hover:text-red-600 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/20"
-                              >
-                                <Trash2 className="h-3.5 w-3.5 transition-transform group-hover/btn:scale-110" />
-                              </button> */}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
+                      {/* ACTION */}
+                      <td className={tdClass}>
+                        <div className="flex justify-end">
+                          <OilActionCell
+                            item={item}
+                            onCreateUsage={onCreateUsage}
+                            onEdit={onEdit}
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
-      {/* ================= PAGINATION ================= */}
-      {!isLoading && totalItems > 0 && (
-        <div className="dark:bg-white/2 flex flex-col gap-4 border-t border-gray-100 bg-gray-50/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-white/10">
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-gray-500">แสดง</span>
+      {/* ================= TABLET / MOBILE CARDS ================= */}
+      <div className="min-h-[340px] flex-1 xl:hidden">
+        {isLoading ? (
+          <MobileSkeletonCards count={Math.min(rowsPerPage, 4)} />
+        ) : data.length === 0 ? (
+          <EmptyStatePanel />
+        ) : (
+          <div className="grid gap-4 p-4 md:grid-cols-2 lg:p-5">
+            {data.map((item, index) => {
+              const rowIndex = (safeCurrentPage - 1) * rowsPerPage + index + 1;
+              const kmGo = Number(item.kmGo ?? 0);
+              const kmBack = Number(item.kmBack ?? 0);
+              const totalKm =
+                kmGo > 0 && kmBack > 0 ? Math.max(0, kmBack - kmGo) : 0;
 
-            <select
-              value={rowsPerPage}
-              onChange={(event) =>
-                onRowsPerPageChange(Number(event.target.value))
-              }
-              className="h-9 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 outline-none transition hover:border-blue-300 focus:border-blue-500 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200"
-            >
-              {[5, 10, 20, 50].map((number) => (
-                <option key={number} value={number}>
-                  {number}
-                </option>
-              ))}
-            </select>
+              const carTitle =
+                item.carName?.trim() ||
+                [item.carBrand, item.carBrandSub]
+                  .filter(Boolean)
+                  .join(' ')
+                  .trim() ||
+                'ไม่ระบุข้อมูลรถ';
 
-            <span className="text-xs text-gray-500">รายการ</span>
+              return (
+                <article
+                  key={item.bookingId}
+                  className="border-border/80 bg-card shadow-xs group relative flex flex-col justify-between overflow-hidden rounded-2xl border transition-all hover:border-amber-500/40 hover:shadow-md"
+                >
+                  <div
+                    aria-hidden="true"
+                    className="h-1 w-full bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500"
+                  />
 
-            <span className="hidden text-xs text-gray-400 sm:inline">
-              ทั้งหมด {totalItems} รายการ
+                  <div className="space-y-3.5 p-4">
+                    {/* TOP ROW */}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-amber-500/15 to-orange-500/15 px-2.5 py-1 text-[11px] font-bold tabular-nums text-amber-800 ring-1 ring-inset ring-amber-500/25 dark:text-amber-300">
+                        รายการ #{rowIndex}
+                      </span>
+
+                      <span className="text-muted-foreground text-xs font-medium">
+                        คนขับ:{' '}
+                        <strong className="text-foreground">
+                          {item.driverName || '-'}
+                        </strong>
+                      </span>
+                    </div>
+
+                    {/* VEHICLE */}
+                    <div className="border-border/60 bg-muted/20 flex items-center justify-between gap-2 rounded-xl border p-3">
+                      <div className="min-w-0">
+                        <p className="text-foreground truncate text-sm font-bold">
+                          {carTitle}
+                        </p>
+                        <p className="text-muted-foreground text-xs">
+                          {item.departmentName || 'ไม่ระบุหน่วยงาน'}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold tabular-nums text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                        {item.licensePlate || '-'}
+                      </span>
+                    </div>
+
+                    {/* MILEAGE */}
+                    <MileageSummaryCard
+                      kmGo={kmGo}
+                      kmBack={kmBack}
+                      totalKm={totalKm}
+                    />
+
+                    {/* DATES */}
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <BookingScheduleCard item={item} />
+                      <ActualTravelTimeCard item={item} />
+                    </div>
+                  </div>
+
+                  {/* FOOTER ACTION */}
+                  <div className="border-border/70 bg-muted/25 flex items-center justify-between gap-3 border-t px-4 py-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-muted-foreground truncate text-xs">
+                        <MapPin className="mr-1 inline h-3.5 w-3.5 text-rose-500" />
+                        {item.destination || '-'}
+                      </p>
+                    </div>
+
+                    <OilActionCell
+                      item={item}
+                      onCreateUsage={onCreateUsage}
+                      onEdit={onEdit}
+                    />
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* ================= SHARED PAGINATION FOOTER (5, 10, 50, 100) ================= */}
+      <TablePagination
+        currentPage={safeCurrentPage}
+        totalPages={safeTotalPages}
+        rowsPerPage={rowsPerPage}
+        totalItems={totalItems}
+        isLoading={isLoading}
+        theme="amber"
+        ariaLabel="การแบ่งหน้าตารางการเติมน้ำมัน"
+        onPageChange={onPageChange}
+        onRowsPerPageChange={onRowsPerPageChange}
+      />
+    </section>
+  );
+}
+
+// ============================================================
+// SUB COMPONENTS
+// ============================================================
+
+function BookingScheduleCard({ item }: { item: CarUsageItem }) {
+  const startDate = formatBookingDate(item.startDate);
+  const startTime = formatTime(item.startTime);
+  const endDate = formatBookingDate(item.endDate);
+  const endTime = formatTime(item.endTime);
+
+  const isSameDate = startDate === endDate;
+
+  return (
+    <div className="border-border/70 bg-muted/20 rounded-xl border p-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="text-muted-foreground inline-flex items-center gap-1 text-[10px] font-semibold">
+          <CalendarDays className="h-3 w-3 text-amber-500" aria-hidden="true" />
+          กำหนดการขอใช้รถ
+        </span>
+
+        <span
+          className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+            isSameDate
+              ? 'bg-orange-500/10 text-orange-700 dark:text-orange-300'
+              : 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
+          }`}
+        >
+          {isSameDate ? 'ไป-กลับวันเดียว' : 'ต่อเนื่องหลายวัน'}
+        </span>
+      </div>
+
+      <div className="relative space-y-2 pl-4">
+        <span
+          aria-hidden="true"
+          className="absolute bottom-2 left-[5px] top-2 w-0.5 rounded-full bg-gradient-to-b from-amber-500 via-orange-400 to-slate-300 dark:to-slate-700"
+        />
+
+        {/* START */}
+        <div className="relative">
+          <span
+            aria-hidden="true"
+            className="ring-3 absolute -left-4 top-1.5 h-2 w-2 rounded-full bg-amber-500 ring-amber-500/20"
+          />
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-foreground text-xs font-bold">
+              {startDate}
+            </span>
+            <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-amber-800 dark:text-amber-300">
+              {startTime} น.
             </span>
           </div>
+        </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onPageChange(Math.max(1, currentPage - 1))}
-              disabled={currentPage === 1}
-              className="inline-flex h-9 items-center gap-1 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-600 transition hover:border-blue-200 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:bg-white/5 dark:text-gray-300"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              ก่อนหน้า
-            </button>
-
-            <div className="inline-flex h-9 items-center rounded-lg border border-gray-100 bg-white px-3 text-xs dark:border-white/10 dark:bg-white/5">
-              <span className="font-bold text-blue-600">{currentPage}</span>
-
-              <span className="mx-1.5 text-gray-300">/</span>
-
-              <span className="text-gray-600 dark:text-gray-300">
-                {totalPages}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() =>
-                onPageChange(Math.min(totalPages, currentPage + 1))
-              }
-              disabled={currentPage >= totalPages}
-              className="bg-linear-to-r inline-flex h-9 items-center gap-1 rounded-lg from-blue-500 to-indigo-600 px-3 text-xs font-medium text-white shadow-sm transition hover:shadow-md disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              ถัดไป
-              <ArrowRight className="h-4 w-4" />
-            </button>
+        {/* END */}
+        <div className="relative">
+          <span
+            aria-hidden="true"
+            className="bg-background absolute -left-4 top-1.5 h-2 w-2 rounded-full border-2 border-orange-500"
+          />
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-foreground/90 text-xs font-semibold">
+              {endDate}
+            </span>
+            <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums">
+              {endTime} น.
+            </span>
           </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }
 
-function LoadingRow() {
-  return (
-    <tr>
-      <td colSpan={8} className="px-6 py-16 text-center">
-        <div className="flex flex-col items-center justify-center">
-          <div className="h-9 w-9 animate-spin rounded-full border-4 border-blue-100 border-t-blue-600" />
+function ActualTravelTimeCard({ item }: { item: CarUsageItem }) {
+  const go = item.hasUsage && item.dateGo ? formatDateTime(item.dateGo) : null;
+  const back =
+    item.hasUsage && item.dateBack ? formatDateTime(item.dateBack) : null;
 
-          <p className="mt-3 text-sm text-gray-500">กำลังโหลดข้อมูล...</p>
+  return (
+    <div className="border-border/70 bg-card overflow-hidden rounded-xl border">
+      {/* ออกเดินทางจริง */}
+      <div className="bg-gradient-to-r from-amber-500/[0.06] to-transparent px-3 py-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 dark:text-amber-300">
+            <Clock3 className="h-3 w-3" aria-hidden="true" />
+            ออกเดินทางจริง
+          </span>
+          <span className="text-muted-foreground text-[10px] font-semibold tabular-nums">
+            {go ? `${go.time} น.` : '-'}
+          </span>
         </div>
-      </td>
-    </tr>
+        <p className="text-foreground mt-0.5 text-xs font-bold">
+          {go?.date ?? 'ยังไม่บันทึก'}
+        </p>
+      </div>
+
+      {/* กลับถึงโรงพยาบาลจริง */}
+      <div className="border-border/70 border-t bg-gradient-to-r from-orange-500/[0.06] to-transparent px-3 py-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-orange-800 dark:text-orange-300">
+            <Clock3 className="h-3 w-3" aria-hidden="true" />
+            กลับถึงจริง
+          </span>
+          <span className="text-muted-foreground text-[10px] font-semibold tabular-nums">
+            {back ? `${back.time} น.` : '-'}
+          </span>
+        </div>
+        <p className="text-foreground mt-0.5 text-xs font-bold">
+          {back?.date ?? 'ยังไม่บันทึก'}
+        </p>
+      </div>
+    </div>
   );
 }
 
-function EmptyRow() {
+function MileageSummaryCard({
+  kmGo,
+  kmBack,
+  totalKm,
+}: {
+  kmGo: number;
+  kmBack: number;
+  totalKm: number;
+}) {
+  return (
+    <div className="border-border/70 bg-muted/20 overflow-hidden rounded-xl border">
+      {/* ไมล์เริ่ม */}
+      <div className="flex items-center justify-between gap-3 px-3 py-1.5">
+        <div className="text-muted-foreground flex items-center gap-1.5 text-xs">
+          <Gauge
+            className="h-3.5 w-3.5 shrink-0 text-amber-500"
+            aria-hidden="true"
+          />
+          <span>ไมล์เริ่ม</span>
+        </div>
+        <span className="text-foreground text-xs font-semibold tabular-nums">
+          {kmGo > 0 ? `${formatNumber(kmGo)} กม.` : '-'}
+        </span>
+      </div>
+
+      {/* ไมล์กลับ */}
+      <div className="border-border/60 flex items-center justify-between gap-3 border-t px-3 py-1.5">
+        <div className="text-muted-foreground flex items-center gap-1.5 text-xs">
+          <Gauge
+            className="h-3.5 w-3.5 shrink-0 text-orange-500"
+            aria-hidden="true"
+          />
+          <span>ไมล์กลับ</span>
+        </div>
+        <span className="text-foreground text-xs font-semibold tabular-nums">
+          {kmBack > 0 ? `${formatNumber(kmBack)} กม.` : '-'}
+        </span>
+      </div>
+
+      {/* ระยะทางรวม */}
+      <div className="from-amber-500/12 to-rose-500/12 flex items-center justify-between gap-3 border-t border-amber-500/25 bg-gradient-to-r via-orange-500/10 px-3 py-2">
+        <span className="text-xs font-bold text-amber-900 dark:text-amber-200">
+          ระยะทางรวม
+        </span>
+        <span className="text-xs font-extrabold tabular-nums text-orange-700 dark:text-amber-300">
+          {totalKm > 0 ? `${formatNumber(totalKm)} กม.` : '0 กม.'}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function OilActionCell({
+  item,
+  onCreateUsage,
+  onEdit,
+}: {
+  item: OilUsageTableItem;
+  onCreateUsage?: (item: OilUsageTableItem) => void;
+  onEdit?: (item: OilUsageTableItem) => void;
+}) {
+  if (!item.hasUsage) {
+    return (
+      <div className="flex flex-col items-end gap-1.5">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-500/25 dark:text-amber-300">
+          <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+          รอลงข้อมูล
+        </span>
+
+        <button
+          type="button"
+          onClick={() => onCreateUsage?.(item)}
+          className="group/btn inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 px-3.5 text-xs font-semibold text-white shadow-sm shadow-orange-500/20 transition-all hover:-translate-y-0.5 hover:from-amber-600 hover:via-orange-600 hover:to-rose-600 hover:shadow-md hover:shadow-orange-500/25 active:translate-y-0"
+        >
+          <Pencil
+            className="h-3.5 w-3.5 transition-transform group-hover/btn:rotate-6"
+            aria-hidden="true"
+          />
+          ลงรายละเอียด
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col items-end gap-1.5">
+      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-500/20 dark:text-emerald-300">
+        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+        บันทึกแล้ว
+      </span>
+
+      <button
+        type="button"
+        onClick={() => onEdit?.(item)}
+        className="group/btn inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-amber-500/25 bg-gradient-to-r from-amber-500/10 to-orange-500/10 px-3.5 text-xs font-semibold text-amber-900 transition-all hover:border-amber-500/45 hover:from-amber-500/20 hover:to-orange-500/20 dark:border-amber-400/25 dark:text-amber-200"
+      >
+        <Pencil
+          className="h-3.5 w-3.5 transition-transform group-hover/btn:rotate-6"
+          aria-hidden="true"
+        />
+        แก้ไขข้อมูล
+      </button>
+    </div>
+  );
+}
+
+// ============================================================
+// SKELETONS, EMPTY STATES & HELPERS
+// ============================================================
+
+function DesktopSkeletonRows({ rows }: { rows: number }) {
+  return (
+    <>
+      {Array.from({ length: rows }).map((_, i) => (
+        <tr key={i} className="animate-pulse">
+          <td className={`${tdClass} text-center`}>
+            <div className="bg-muted mx-auto h-7 w-7 rounded-lg" />
+          </td>
+          <td className={tdClass}>
+            <div className="flex items-center gap-2.5">
+              <div className="bg-muted h-9 w-9 rounded-xl" />
+              <div className="space-y-1.5">
+                <div className="bg-muted h-3.5 w-28 rounded" />
+                <div className="bg-muted h-3 w-16 rounded" />
+              </div>
+            </div>
+          </td>
+          <td className={tdClass}>
+            <div className="space-y-2">
+              <div className="bg-muted h-3.5 w-32 rounded" />
+              <div className="bg-muted h-5 w-24 rounded-md" />
+            </div>
+          </td>
+          <td className={tdClass}>
+            <div className="bg-muted/70 h-20 w-full rounded-xl" />
+          </td>
+          <td className={tdClass}>
+            <div className="bg-muted/70 h-20 w-full rounded-xl" />
+          </td>
+          <td className={tdClass}>
+            <div className="bg-muted/70 h-20 w-full rounded-xl" />
+          </td>
+          <td className={tdClass}>
+            <div className="space-y-2">
+              <div className="bg-muted h-6 w-32 rounded-lg" />
+              <div className="bg-muted h-3.5 w-44 rounded" />
+            </div>
+          </td>
+          <td className={tdClass}>
+            <div className="bg-muted ml-auto h-9 w-28 rounded-xl" />
+          </td>
+        </tr>
+      ))}
+    </>
+  );
+}
+
+function MobileSkeletonCards({ count }: { count: number }) {
+  return (
+    <div className="grid gap-4 p-4 md:grid-cols-2 lg:p-5">
+      {Array.from({ length: count }).map((_, i) => (
+        <div
+          key={i}
+          className="border-border animate-pulse space-y-3 rounded-2xl border p-4"
+        >
+          <div className="bg-muted h-5 w-1/3 rounded" />
+          <div className="bg-muted/70 h-14 rounded-xl" />
+          <div className="bg-muted/70 h-20 rounded-xl" />
+          <div className="bg-muted h-9 rounded-xl" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function EmptyStatePanel() {
+  return (
+    <div className="flex flex-col items-center justify-center px-4 py-16 text-center">
+      <div className="h-13 w-13 mb-3 flex items-center justify-center rounded-2xl bg-gradient-to-br from-amber-500/15 to-orange-500/15 text-orange-600 ring-1 ring-inset ring-amber-500/25 dark:text-amber-400">
+        <SearchX className="h-6 w-6" aria-hidden="true" />
+      </div>
+      <p className="text-foreground text-sm font-semibold">
+        ไม่พบข้อมูลการเติมน้ำมันรถยนต์
+      </p>
+      <p className="text-muted-foreground mt-1 max-w-xs text-xs">
+        ไม่มีบันทึกข้อมูลที่ตรงกับเงื่อนไขการค้นหา
+        ลองปรับเปลี่ยนช่วงวันที่หรือคำค้นหาใหม่อีกครั้ง
+      </p>
+    </div>
+  );
+}
+
+function EmptyTableRow() {
   return (
     <tr>
-      <td colSpan={8} className="px-6 py-16 text-center">
-        <p className="text-sm font-medium text-gray-500 dark:text-gray-400">
-          ไม่พบข้อมูลการใช้งานรถ
-        </p>
+      <td colSpan={8}>
+        <EmptyStatePanel />
       </td>
     </tr>
   );
 }
 
 function formatNumber(value?: number | null) {
-  if (value == null) {
-    return '-';
-  }
+  if (value == null) return '-';
 
   return new Intl.NumberFormat('th-TH', {
     maximumFractionDigits: 1,
   }).format(value);
-}
-
-function TravelDateTimeBox({ item }: { item: CarUsageItem }) {
-  const go = item.hasUsage && item.dateGo ? formatDateTime(item.dateGo) : null;
-
-  const back =
-    item.hasUsage && item.dateBack ? formatDateTime(item.dateBack) : null;
-
-  return (
-    <div className="min-w-60 overflow-hidden rounded-xl border border-gray-100 bg-gray-50/70 dark:border-white/5 dark:bg-white/5">
-      {/* เดินทาง */}
-      <div className="px-3 py-2.5">
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-[10px] font-semibold text-blue-600 dark:text-blue-400">
-            เดินทาง
-          </span>
-
-          <span className="text-[10px] text-gray-400">
-            {go ? `${go.time} น.` : '-'}
-          </span>
-        </div>
-
-        <p className="mt-1 text-sm font-semibold text-gray-800 dark:text-gray-200">
-          {go?.date ?? '-'}
-        </p>
-      </div>
-
-      {/* กลับ */}
-      <div className="border-t border-gray-200 px-3 py-2.5 dark:border-white/10">
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-            กลับ
-          </span>
-
-          <span className="text-[10px] text-gray-400">
-            {back ? `${back.time} น.` : '-'}
-          </span>
-        </div>
-
-        <p className="mt-1 text-sm font-semibold text-gray-800 dark:text-gray-200">
-          {back?.date ?? '-'}
-        </p>
-      </div>
-    </div>
-  );
-}
-
-function TravelDateBooking({ item }: { item: CarUsageItem }) {
-  const start =
-    item.hasUsage && item.dateGo
-      ? formatDateTime(item.dateGo)
-      : {
-          date: formatBookingDate(item.startDate),
-          time: formatTime(item.startTime),
-        };
-
-  const end =
-    item.hasUsage && item.dateBack
-      ? formatDateTime(item.dateBack)
-      : {
-          date: formatBookingDate(item.endDate),
-          time: formatTime(item.endTime),
-        };
-
-  const isSameDate = start.date === end.date;
-
-  return (
-    <div className="min-w-68 overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm dark:border-white/10 dark:bg-white/5">
-      <div className="relative px-4 py-3">
-        {/* DURATION LINE */}
-        <div className="flex items-center gap-2 pb-3">
-          <span className="text-[10px] text-gray-400">
-            {isSameDate ? 'ภายในวันเดียวกัน' : 'ต่อเนื่องหลายวัน'}
-          </span>
-        </div>
-        {/* เส้น timeline */}
-        <div className="left-5.75 absolute bottom-7 top-7 w-px bg-gray-200 dark:bg-white/10" />
-
-        {/* START */}
-        <div className="relative flex items-start gap-3">
-          <div className="relative z-10 mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-blue-500 bg-white dark:bg-gray-900">
-            <div className="h-1.5 w-1.5 rounded-full bg-blue-500" />
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-[10px] font-semibold text-blue-600 dark:text-blue-400">
-                เริ่มเดินทาง
-              </span>
-
-              <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:bg-blue-500/10 dark:text-blue-300">
-                {start.time} น.
-              </span>
-            </div>
-
-            <p className="mt-1 text-sm font-semibold text-gray-900 dark:text-white">
-              {start.date}
-            </p>
-          </div>
-        </div>
-
-        {/* END */}
-        <div className="relative mt-2 flex items-start gap-3">
-          <div className="relative z-10 mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-emerald-500 bg-white dark:bg-gray-900">
-            <div className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                สิ้นสุด / กลับ
-              </span>
-
-              <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
-                {end.time} น.
-              </span>
-            </div>
-
-            <p className="mt-1 text-sm font-semibold text-gray-900 dark:text-white">
-              {end.date}
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
 }

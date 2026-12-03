@@ -1,9 +1,34 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/db';
-import { users } from '@/db/schema';
-import { car_booking } from '@/db/schema/car_booking';
-import { verifyAuthToken } from '@/lib/auth';
 import { eq } from 'drizzle-orm';
+
+import { db } from '@/db';
+import { car_booking, cars, users } from '@/db/schema';
+import { verifyAuthToken } from '@/lib/auth';
+import { sendMophCarBookingNotify } from '@/lib/mophNotify';
+
+const ALLOWED_LEVELS = new Set(['normal', 'urgent', 'emergency']);
+
+function parseBookingDate(dateStr: string): Date | null {
+  const clean = dateStr.trim();
+  const match = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = new Date(Date.UTC(year, month - 1, day, 0, 0, 0));
+
+  if (
+    Number.isNaN(parsed.getTime()) ||
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  return parsed;
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -32,17 +57,23 @@ export async function POST(req: NextRequest) {
     }
 
     // =========================
-    // GET USER CODE
+    // GET USER INFO
     // =========================
     const userResult = await db
       .select({
         userCode: users.user_code,
+        prefix: users.prefix,
+        firstName: users.first_name,
+        lastName: users.last_name,
+        depId: users.dep_id,
       })
       .from(users)
       .where(eq(users.id, Number(auth.userId)))
       .limit(1);
 
-    if (!userResult.length || !userResult[0].userCode) {
+    const currentUser = userResult[0];
+
+    if (!currentUser?.userCode) {
       return NextResponse.json(
         {
           success: false,
@@ -52,43 +83,50 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const userCode = userResult[0].userCode;
-
     // =========================
-    // BODY
+    // BODY & VALIDATION
     // =========================
     const body = await req.json();
 
-    const {
-      carCode,
-      startDate,
-      startTime,
-      endDate,
-      endTime,
-      typeCar,
-      levelStatus,
-      subject,
-      description,
-      countPeople,
-      listPeople,
-      telDep,
-      phone,
-    } = body;
+    const cleanCarCode = String(body.carCode ?? '').trim();
+    const cleanStartDate = String(body.startDate ?? '').trim();
+    const cleanStartTime = String(body.startTime ?? '').trim();
+    const cleanEndDate = String(body.endDate ?? '').trim();
+    const cleanEndTime = String(body.endTime ?? '').trim();
+    const parsedTypeCar = Number(body.typeCar);
+    const rawLevel = String(body.levelStatus ?? 'normal').trim();
+    const cleanLevelStatus = ALLOWED_LEVELS.has(rawLevel)
+      ? (rawLevel as 'normal' | 'urgent' | 'emergency')
+      : 'normal';
+    const cleanSubject = String(body.subject ?? '').trim();
+    const cleanDestination = String(
+      body.destination ?? body.description ?? '',
+    ).trim();
+    const cleanDescription = String(
+      body.description ?? body.destination ?? '',
+    ).trim();
+    const passengerCount = Math.max(1, Number(body.countPeople) || 1);
+    const cleanListPeople =
+      typeof body.listPeople === 'string' && body.listPeople.trim()
+        ? body.listPeople.trim()
+        : null;
+    const cleanTelDep = String(body.telDep ?? '').trim();
+    const cleanPhone =
+      typeof body.phone === 'string' && body.phone.trim()
+        ? body.phone.replace(/\D/g, '').slice(0, 10) || null
+        : null;
 
-    // =========================
-    // VALIDATE
-    // =========================
     if (
-      !carCode ||
-      !startDate ||
-      !startTime ||
-      !endDate ||
-      !endTime ||
-      !typeCar ||
-      !levelStatus ||
-      !subject ||
-      !description ||
-      !telDep
+      !cleanCarCode ||
+      !cleanStartDate ||
+      !cleanStartTime ||
+      !cleanEndDate ||
+      !cleanEndTime ||
+      !Number.isFinite(parsedTypeCar) ||
+      parsedTypeCar <= 0 ||
+      !cleanSubject ||
+      !cleanDescription ||
+      !cleanTelDep
     ) {
       return NextResponse.json(
         {
@@ -99,42 +137,76 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const startDateObj = parseBookingDate(cleanStartDate);
+    const endDateObj = parseBookingDate(cleanEndDate);
+
+    if (!startDateObj || !endDateObj) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: 'รูปแบบวันที่ไม่ถูกต้อง (ต้องเป็น YYYY-MM-DD)',
+        },
+        { status: 400 },
+      );
+    }
+
+    // ดึงข้อมูลทะเบียนรถเพื่อนำไปแสดงในแจ้งเตือน
+    const carResult = await db
+      .select({
+        carCode: cars.car_code,
+        carBrand: cars.car_brand,
+        licensePlate: cars.license_plate,
+      })
+      .from(cars)
+      .where(eq(cars.car_code, cleanCarCode))
+      .limit(1);
+
+    const bookedCar = carResult[0];
+
     // =========================
-    // INSERT
+    // INSERT INTO car_booking
     // =========================
-    await db.insert(car_booking).values({
-      carCode,
-
-      // ผู้จอง
-      userCode,
-
-      startDate,
-      startTime,
-      endDate,
-      endTime,
-
-      typeCar: Number(typeCar),
-
-      levelStatus,
-
-      subject: String(subject).trim(),
-      description: String(description).trim(),
-
-      countPeople: Number(countPeople) || 1,
-
-      listPeople:
-        typeof listPeople === 'string' && listPeople.trim()
-          ? listPeople.trim()
-          : null,
-
+    const insertValues: typeof car_booking.$inferInsert = {
+      carCode: cleanCarCode,
+      userCode: String(currentUser.userCode).slice(0, 5),
+      startDate: startDateObj,
+      startTime: cleanStartTime,
+      endDate: endDateObj,
+      endTime: cleanEndTime,
+      typeCar: parsedTypeCar,
+      levelStatus: cleanLevelStatus,
+      subject: cleanSubject,
+      description: cleanDescription,
+      countPeople: passengerCount,
+      listPeople: cleanListPeople,
       status: 'pending',
-
-      telDep: String(telDep).trim(),
-
-      phone: typeof phone === 'string' && phone.trim() ? phone.trim() : null,
-
-      // คนขับยังไม่ได้กำหนด
+      telDep: cleanTelDep.slice(0, 100),
+      phone: cleanPhone,
       cUCode: '',
+    };
+
+    await db.insert(car_booking).values([insertValues]);
+
+    // =========================
+    // MOPH NOTIFY (LINE GROUP)
+    // =========================
+    const bookerName =
+      `${currentUser.prefix ?? ''}${currentUser.firstName ?? ''} ${currentUser.lastName ?? ''}`.trim() ||
+      currentUser.userCode;
+
+    await sendMophCarBookingNotify({
+      bookerName,
+      telDep: cleanTelDep,
+      startDate: cleanStartDate,
+      startTime: cleanStartTime,
+      endDate: cleanEndDate,
+      endTime: cleanEndTime,
+      subject: cleanSubject,
+      destination: cleanDestination || '-',
+      countPeople: passengerCount,
+      carCode: cleanCarCode,
+      licensePlate: bookedCar?.licensePlate ?? null,
+      levelStatus: cleanLevelStatus,
     });
 
     return NextResponse.json(

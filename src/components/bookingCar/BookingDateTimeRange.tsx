@@ -1,12 +1,17 @@
 'use client';
 
-import { ChevronDown, Loader2, Search } from 'lucide-react';
+import type { SelectHTMLAttributes } from 'react';
+import {
+  CalendarDays,
+  ChevronDown,
+  Clock,
+  LoaderCircle,
+  Search,
+} from 'lucide-react';
+import type { FieldErrors, UseFormRegister } from 'react-hook-form';
 
 import Input from '@/components/form/input/InputField';
 import FormField from '@/components/form/FormField';
-
-import type { FieldErrors, UseFormRegister } from 'react-hook-form';
-
 import type { BookingForm } from '@/types/bookingCarType';
 
 type BookingDateTimeRangeProps = {
@@ -34,16 +39,17 @@ export default function BookingDateTimeRange({
   onCheckAvailability,
 }: BookingDateTimeRangeProps) {
   return (
-    <>
-      {/* DATE / TIME */}
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[1.2fr_0.8fr_1.2fr_0.8fr]">
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-[1.2fr_0.8fr_1.2fr_0.8fr]">
         {/* START DATE */}
         <FormField label="วันเริ่มจอง" error={errors.startDate?.message}>
-          <Input
-            type="date"
-            {...register('startDate')}
-            error={Boolean(errors.startDate)}
-          />
+          <div className="relative">
+            <Input
+              type="date"
+              {...register('startDate')}
+              error={Boolean(errors.startDate)}
+            />
+          </div>
         </FormField>
 
         {/* START TIME */}
@@ -56,11 +62,13 @@ export default function BookingDateTimeRange({
 
         {/* END DATE */}
         <FormField label="ถึงวันที่" error={errors.endDate?.message}>
-          <Input
-            type="date"
-            {...register('endDate')}
-            error={Boolean(errors.endDate)}
-          />
+          <div className="relative">
+            <Input
+              type="date"
+              {...register('endDate')}
+              error={Boolean(errors.endDate)}
+            />
+          </div>
         </FormField>
 
         {/* END TIME */}
@@ -72,42 +80,53 @@ export default function BookingDateTimeRange({
         </FormField>
       </div>
 
-      {/* CHECK BUTTON */}
-      <div className="mt-4 flex justify-end">
+      {/* HELPER + CHECK BUTTON */}
+      <div className="border-border/70 bg-muted/20 flex flex-col gap-3 rounded-2xl border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="text-muted-foreground flex items-center gap-2 text-xs">
+          <CalendarDays
+            className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400"
+            aria-hidden="true"
+          />
+          <span>กรุณาเลือกวันและเวลาให้ครบถ้วน แล้วกดปุ่มตรวจสอบรถที่ว่าง</span>
+        </div>
+
         <button
           type="button"
           onClick={onCheckAvailability}
           disabled={!canCheckAvailability || loadingCars}
-          className="bg-linear-to-r inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl from-blue-600 to-indigo-600 px-5 text-sm font-semibold text-white shadow-md shadow-blue-500/20 transition-all hover:-translate-y-0.5 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 sm:w-auto"
+          className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 px-5 text-xs font-bold text-white shadow-md shadow-blue-600/25 ring-1 ring-inset ring-white/20 transition-all hover:-translate-y-0.5 hover:from-blue-700 hover:via-indigo-700 hover:to-violet-700 hover:shadow-lg disabled:pointer-events-none disabled:opacity-50 sm:w-auto sm:text-sm"
         >
           {loadingCars ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
           ) : (
-            <Search className="h-4 w-4" />
+            <Search className="h-4 w-4" aria-hidden="true" />
           )}
-
-          {loadingCars ? 'กำลังตรวจสอบ...' : 'ตรวจสอบรถที่ว่าง'}
+          <span>{loadingCars ? 'กำลังตรวจสอบ...' : 'ตรวจสอบรถที่ว่าง'}</span>
         </button>
       </div>
-    </>
+    </div>
   );
 }
 
 function TimeSelect({
   hasError,
   ...props
-}: React.SelectHTMLAttributes<HTMLSelectElement> & {
+}: SelectHTMLAttributes<HTMLSelectElement> & {
   hasError?: boolean;
 }) {
   return (
     <div className="relative">
+      <Clock
+        className="text-muted-foreground pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
+        aria-hidden="true"
+      />
       <select
         {...props}
-        className={`h-11 w-full appearance-none rounded-xl border bg-white px-3 pr-9 text-sm font-medium text-gray-800 shadow-sm outline-none transition-all ${
+        className={`bg-background text-foreground shadow-2xs h-11 w-full cursor-pointer appearance-none rounded-xl border pl-9 pr-9 text-xs font-semibold tabular-nums outline-none transition-all sm:text-sm ${
           hasError
-            ? 'border-red-400 focus:border-red-500 focus:ring-4 focus:ring-red-500/10'
-            : 'border-gray-200 hover:border-gray-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10'
-        } dark:border-gray-700 dark:bg-gray-900 dark:text-white`}
+            ? 'border-rose-500 focus:border-rose-500 focus:ring-4 focus:ring-rose-500/10'
+            : 'border-border hover:border-blue-500/40 focus:border-blue-600 focus:ring-4 focus:ring-blue-500/10'
+        }`}
       >
         <option value="">--:--</option>
 
@@ -118,7 +137,10 @@ function TimeSelect({
         ))}
       </select>
 
-      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+      <ChevronDown
+        className="text-muted-foreground pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2"
+        aria-hidden="true"
+      />
     </div>
   );
 }

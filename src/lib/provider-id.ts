@@ -273,17 +273,21 @@ export async function fetchProviderIdProfile(
   };
 }
 
-/**
- * หา Public Origin จริงของระบบ (ป้องกันการได้ https://0.0.0.0:3000 ภายใน Docker)
- */
 export function getPublicOrigin(request: NextRequest): string {
-  // 1. ใช้ค่าจาก .env (APP_URL) เป็นหลักถ้ากำหนดไว้ (เช่น https://your-domain.go.th)
+  const host = request.headers.get('host')?.trim() ?? '';
+
+  // 1. ถ้ากำลังทดสอบบน localhost / 127.0.0.1 ให้ใช้ Origin ของเครื่อง Local เสมอ
+  if (host.startsWith('localhost') || host.startsWith('127.0.0.1')) {
+    return `http://${host}`;
+  }
+
+  // 2. ใช้ค่าจาก .env (APP_URL) สำหรับ Production
   const configuredAppUrl = process.env.APP_URL?.trim();
   if (configuredAppUrl) {
     return configuredAppUrl.replace(/\/$/, '');
   }
 
-  // 2. อ่านจาก Reverse Proxy Headers (Nginx / Cloudflare / Traefik)
+  // 3. อ่านจาก Reverse Proxy Headers (Nginx / Cloudflare / Traefik)
   const forwardedHost = request.headers
     .get('x-forwarded-host')
     ?.split(',')[0]
@@ -295,14 +299,8 @@ export function getPublicOrigin(request: NextRequest): string {
     return `${forwardedProto}://${forwardedHost}`;
   }
 
-  // 3. อ่านจาก Host Header ปกติ (หากไม่ใช่ 0.0.0.0)
-  const host = request.headers.get('host')?.trim();
   if (host && !host.startsWith('0.0.0.0')) {
-    const proto =
-      host.startsWith('localhost') || host.startsWith('127.0.0.1')
-        ? 'http'
-        : forwardedProto;
-    return `${proto}://${host}`;
+    return `${forwardedProto}://${host}`;
   }
 
   return request.nextUrl.origin;

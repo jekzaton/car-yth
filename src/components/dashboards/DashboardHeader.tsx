@@ -1,7 +1,14 @@
 'use client';
 
-import { CalendarDays, CarFront, RefreshCw, Search } from 'lucide-react';
 import { useRef } from 'react';
+import {
+  AlertCircle,
+  CalendarDays,
+  CarFront,
+  RefreshCw,
+  Search,
+  Sparkles,
+} from 'lucide-react';
 
 type DashboardHeaderProps = {
   startDate: string;
@@ -28,98 +35,111 @@ export default function DashboardHeader({
   onRefresh,
 }: DashboardHeaderProps) {
   return (
-    <div className="border-border bg-card overflow-hidden rounded-3xl border shadow-sm">
+    <section className="border-border/80 bg-card text-card-foreground relative overflow-hidden rounded-3xl border shadow-sm">
+      {/* TOP GRADIENT ACCENT BAR */}
+      <div
+        aria-hidden="true"
+        className="h-1.5 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600"
+      />
+
       {/* =====================================================
-          HEADER
+          HERO BANNER (BLUE - INDIGO - VIOLET)
       ====================================================== */}
+      <div className="relative overflow-hidden bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 px-5 py-6 text-white sm:px-7 lg:px-8">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-16 -top-20 h-60 w-60 rounded-full bg-white/10 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 left-1/3 h-52 w-52 rounded-full bg-violet-400/20 blur-3xl"
+        />
 
-      <div className="bg-linear-to-br relative overflow-hidden from-blue-600 via-indigo-600 to-violet-600 px-6 py-6 text-white lg:px-8">
-        {/* DECORATION */}
-
-        <div className="absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10 blur-3xl" />
-
-        <div className="absolute -bottom-24 left-1/3 h-48 w-48 rounded-full bg-cyan-400/15 blur-3xl" />
-
-        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           {/* TITLE */}
-
           <div className="flex items-center gap-4">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/15 shadow-lg backdrop-blur">
-              <CarFront className="h-7 w-7" />
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/15 shadow-lg ring-1 ring-inset ring-white/20 backdrop-blur-md">
+              <CarFront
+                className="h-7 w-7"
+                strokeWidth={2.2}
+                aria-hidden="true"
+              />
             </div>
 
-            <div>
-              <p className="mb-1 text-xs font-semibold uppercase tracking-[0.18em] text-blue-100">
-                Vehicle Expense Dashboard
-              </p>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-blue-50 ring-1 ring-inset ring-white/25">
+                  <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  Vehicle Expense Dashboard
+                </span>
+              </div>
 
-              <h1 className="text-2xl font-bold tracking-tight lg:text-3xl">
+              <h1 className="mt-1.5 text-xl font-extrabold tracking-tight sm:text-2xl lg:text-3xl">
                 ภาพรวมค่าใช้จ่ายรถยนต์
               </h1>
 
-              <p className="mt-1 text-sm text-blue-100">
-                ติดตามค่าน้ำมันและค่าซ่อมบำรุง ตามช่วงวันที่
+              <p className="mt-1 text-xs text-blue-100 sm:text-sm">
+                ติดตามค่าน้ำมันเชื้อเพลิงและค่าซ่อมบำรุงยานพาหนะตามช่วงวันที่
               </p>
             </div>
           </div>
 
-          {/* REFRESH */}
-
+          {/* REFRESH BUTTON */}
           <button
             type="button"
             onClick={onRefresh}
             disabled={isLoading}
-            className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-xl border border-white/20 bg-white/10 px-4 text-sm font-semibold text-white backdrop-blur transition-all hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-60 lg:self-auto"
+            className="bg-white/12 inline-flex h-11 shrink-0 items-center justify-center gap-2 self-start rounded-xl border border-white/25 px-4 text-xs font-bold text-white shadow-sm backdrop-blur transition-all hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm lg:self-auto"
           >
             <RefreshCw
               className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`}
+              aria-hidden="true"
             />
-
-            {isLoading ? 'กำลังโหลด...' : 'รีเฟรช'}
+            <span>{isLoading ? 'กำลังโหลด...' : 'รีเฟรชข้อมูล'}</span>
           </button>
         </div>
       </div>
 
       {/* =====================================================
-          DATE FILTER
+          DATE FILTER BAR
       ====================================================== */}
-
-      <div className="p-5 lg:p-6">
+      <div className="bg-gradient-to-br from-blue-500/[0.04] via-indigo-500/[0.02] to-transparent p-5 lg:px-8 lg:py-6">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
           {/* LABEL */}
-
-          <div>
-            <div className="flex items-center gap-2">
-              <div className="bg-brand-500/10 text-brand-500 flex h-8 w-8 items-center justify-center rounded-lg">
-                <CalendarDays className="h-4 w-4" />
+          <div className="shrink-0">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500/15 to-indigo-500/15 text-blue-700 ring-1 ring-inset ring-blue-500/25 dark:text-blue-300">
+                <CalendarDays className="h-4 w-4" aria-hidden="true" />
               </div>
 
-              <h2 className="text-foreground text-sm font-bold">
-                ช่วงวันที่แสดงผล
-              </h2>
+              <div>
+                <h2 className="text-foreground text-sm font-extrabold">
+                  ช่วงวันที่แสดงผล
+                </h2>
+                <p className="text-muted-foreground text-xs">
+                  สรุปตัวเลข KPI และกราฟทั้งหมดจะคำนวณจากช่วงวันที่ที่เลือก
+                </p>
+              </div>
             </div>
-
-            <p className="text-muted-foreground mt-1.5 pl-10 text-xs">
-              KPI และกราฟทั้งหมดจะคำนวณจากช่วงวันที่ที่เลือก
-            </p>
           </div>
 
-          {/* FILTER */}
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_1fr_auto_auto] sm:items-center">
+          {/* CONTROLS */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_auto] sm:items-center">
             <DateInput
               value={startDate}
               max={endDate || undefined}
+              ariaLabel="วันที่เริ่มต้น"
               onChange={onStartDateChange}
             />
 
-            <span className="text-muted-foreground hidden text-xs font-medium sm:block">
+            <span className="text-muted-foreground text-center text-xs font-semibold">
               ถึง
             </span>
 
             <DateInput
               value={endDate}
               min={startDate || undefined}
+              ariaLabel="วันที่สิ้นสุด"
               onChange={onEndDateChange}
             />
 
@@ -127,7 +147,7 @@ export default function DashboardHeader({
               type="button"
               onClick={onThisMonth}
               disabled={isLoading}
-              className="border-border bg-background text-foreground hover:border-brand-500/30 hover:bg-muted h-11 whitespace-nowrap rounded-xl border px-4 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-60"
+              className="border-border bg-background text-foreground shadow-2xs inline-flex h-11 items-center justify-center whitespace-nowrap rounded-xl border px-4 text-xs font-bold transition-all hover:border-blue-500/40 hover:bg-blue-500/10 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm dark:hover:text-blue-300"
             >
               เดือนนี้
             </button>
@@ -136,45 +156,49 @@ export default function DashboardHeader({
               type="button"
               onClick={onApplyDate}
               disabled={isLoading}
-              className="bg-brand-500 shadow-theme-xs hover:bg-brand-600 inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-5 text-sm font-bold text-white transition-all disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 px-5 text-xs font-bold text-white shadow-md shadow-blue-600/25 ring-1 ring-inset ring-white/20 transition-all hover:-translate-y-0.5 hover:from-blue-700 hover:via-indigo-700 hover:to-violet-700 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
             >
               {isLoading ? (
-                <RefreshCw className="h-4 w-4 animate-spin" />
+                <RefreshCw
+                  className="h-4 w-4 animate-spin"
+                  aria-hidden="true"
+                />
               ) : (
-                <Search className="h-4 w-4" />
+                <Search className="h-4 w-4" aria-hidden="true" />
               )}
-              แสดงผล
+              <span>แสดงผล</span>
             </button>
           </div>
         </div>
 
-        {/* ERROR */}
-
+        {/* ERROR CALLOUT */}
         {error && (
-          <div className="mt-4 rounded-xl border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-sm font-medium text-rose-600 dark:text-rose-300">
-            {error}
+          <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-700 sm:text-sm dark:text-rose-200">
+            <AlertCircle
+              className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400"
+              aria-hidden="true"
+            />
+            <span>{error}</span>
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }
-
-// DATE INPUT
 
 type DateInputProps = {
   value: string;
   min?: string;
   max?: string;
+  ariaLabel: string;
   onChange: (value: string) => void;
 };
 
-function DateInput({ value, min, max, onChange }: DateInputProps) {
+function DateInput({ value, min, max, ariaLabel, onChange }: DateInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const openPicker = () => {
     const input = inputRef.current;
-
     if (!input) return;
 
     try {
@@ -189,22 +213,23 @@ function DateInput({ value, min, max, onChange }: DateInputProps) {
       <input
         ref={inputRef}
         type="date"
+        aria-label={ariaLabel}
         value={value}
         min={min}
         max={max}
         onClick={openPicker}
         onChange={(event) => onChange(event.target.value)}
-        className="input-date-icon border-border bg-background text-foreground hover:border-brand-500/40 focus:border-brand-500 focus:ring-brand-500/10 h-11 w-full cursor-pointer rounded-xl border px-3 pr-11 text-sm font-semibold shadow-sm outline-none transition-all focus:ring-4"
+        className="input-date-icon border-border bg-background text-foreground shadow-2xs h-11 w-full cursor-pointer rounded-xl border px-3.5 pr-11 text-xs font-bold tabular-nums outline-none transition-all hover:border-blue-500/40 focus:border-blue-600 focus:ring-4 focus:ring-blue-500/10 sm:text-sm"
       />
 
       <button
         type="button"
         tabIndex={-1}
         onClick={openPicker}
-        className="bg-brand-500/10 text-brand-500 hover:bg-brand-500 absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg transition-all hover:text-white"
-        aria-label="เลือกวันที่"
+        className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 transition-all hover:bg-gradient-to-r hover:from-blue-600 hover:to-indigo-600 hover:text-white dark:text-blue-400"
+        aria-label={ariaLabel}
       >
-        <CalendarDays className="h-4 w-4" />
+        <CalendarDays className="h-4 w-4" aria-hidden="true" />
       </button>
     </div>
   );

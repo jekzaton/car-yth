@@ -1,6 +1,8 @@
 'use client';
 
-import { ArrowLeft, ArrowRight, CarFront, Pencil, Trash2 } from 'lucide-react';
+import { CarFront, Pencil, SearchX, Sparkles, Trash2 } from 'lucide-react';
+
+import TablePagination from '@/components/common/TablePagination';
 
 type CarBrandItem = {
   id: number;
@@ -23,6 +25,11 @@ type CarBrandTableProps = {
   onDelete: (item: CarBrandItem) => void;
 };
 
+const thClass =
+  'border-b border-border/80 bg-gradient-to-b from-muted/90 to-muted/60 px-4 py-3.5 text-xs font-semibold tracking-wide text-muted-foreground backdrop-blur-md sm:px-6';
+
+const tdClass = 'px-4 py-3.5 align-middle sm:px-6';
+
 export default function CarBrandTable({
   data,
   isLoading,
@@ -35,100 +42,140 @@ export default function CarBrandTable({
   onEdit,
   onDelete,
 }: CarBrandTableProps) {
+  const safeTotalPages = Math.max(totalPages, 1);
+  const safeCurrentPage = Math.min(Math.max(currentPage, 1), safeTotalPages);
+
   return (
-    <div className="overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-sm dark:border-white/10 dark:bg-gray-900">
-      {/* ================= TABLE ================= */}
-      <div className="w-full overflow-x-auto">
-        <table className="w-full table-fixed">
-          {/* ================= TABLE HEADER ================= */}
-          <thead>
-            <tr className="dark:bg-white/3 border-b border-gray-100 bg-gray-50/80 dark:border-white/10">
-              <th className="w-20 px-4 py-4 text-left text-xs font-semibold text-gray-400 sm:px-6">
-                ลำดับ
-              </th>
+    <section className="border-border/80 bg-card relative flex min-w-0 flex-col overflow-hidden rounded-3xl border shadow-sm transition-all duration-300">
+      {/* TOP GRADIENT ACCENT LINE */}
+      <div
+        aria-hidden="true"
+        className="h-1 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600"
+      />
 
-              <th className="px-4 py-4 text-left text-xs font-semibold text-gray-400 sm:px-6">
-                ยี่ห้อรถยนต์
-              </th>
+      {/* TABLE SECTION HEADER */}
+      <div className="border-border/80 flex flex-wrap items-center justify-between gap-3 border-b bg-gradient-to-r from-blue-500/[0.06] via-indigo-500/[0.03] to-transparent px-4 py-3.5 sm:px-6">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 text-white shadow-md shadow-blue-600/20 ring-1 ring-inset ring-white/25">
+            <CarFront className="h-5 w-5" aria-hidden="true" />
+          </div>
 
-              <th className="w-28 px-4 py-4 text-right text-xs font-semibold text-gray-400 sm:w-44 sm:px-6">
-                จัดการ
-              </th>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-900 bg-clip-text text-sm font-extrabold tracking-tight text-transparent sm:text-base dark:from-white dark:via-blue-100 dark:to-indigo-200">
+                ตารางรายชื่อยี่ห้อรถยนต์
+              </h2>
+
+              <span className="shadow-2xs hidden items-center gap-1 rounded-full border border-blue-500/25 bg-gradient-to-r from-blue-500/15 to-indigo-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-blue-800 sm:inline-flex dark:border-blue-400/25 dark:text-blue-200">
+                <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                ยี่ห้อรถทั้งหมด
+              </span>
+            </div>
+
+            <p className="text-muted-foreground text-xs">
+              ตรวจสอบและจัดการชื่อยี่ห้อรถยนต์ในระบบ
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="border-border/70 bg-background/80 text-muted-foreground hidden rounded-xl border px-3 py-1.5 text-xs font-medium tabular-nums sm:inline-flex">
+            หน้าละ{' '}
+            <strong className="mx-1 text-blue-700 dark:text-blue-300">
+              {rowsPerPage}
+            </strong>{' '}
+            รายการ
+          </span>
+
+          <div className="shadow-2xs inline-flex items-center gap-2 rounded-xl border border-blue-500/25 bg-gradient-to-r from-blue-500/10 to-indigo-500/10 px-3 py-1.5 text-xs font-semibold">
+            <span className="h-2 w-2 rounded-full bg-blue-600" />
+            <span className="text-muted-foreground">ทั้งหมด</span>
+            <span className="tabular-nums text-blue-700 dark:text-blue-300">
+              {isLoading ? '...' : totalItems.toLocaleString('th-TH')}
+            </span>
+            <span className="text-muted-foreground">รายการ</span>
+          </div>
+        </div>
+      </div>
+
+      {/* TABLE */}
+      <div className="min-h-[340px] flex-1 overflow-x-auto">
+        <table className="w-full min-w-[540px] border-collapse">
+          <thead className="sticky top-0 z-10 shadow-[0_1px_0_0_var(--border)]">
+            <tr>
+              <th className={`${thClass} w-20 text-center`}>ลำดับ</th>
+              <th className={`${thClass} text-left`}>ยี่ห้อรถยนต์</th>
+              <th className={`${thClass} w-36 text-right`}>จัดการ</th>
             </tr>
           </thead>
 
-          {/* ================= TABLE BODY ================= */}
-          <tbody className="divide-y divide-gray-100 dark:divide-white/5">
+          <tbody className="divide-border/70 divide-y">
             {isLoading ? (
-              <LoadingRow />
+              <LoadingRows rows={Math.min(rowsPerPage, 5)} />
             ) : data.length === 0 ? (
               <EmptyRow />
             ) : (
               data.map((item, index) => (
                 <tr
                   key={item.id}
-                  className="dark:hover:bg-white/3 group bg-white transition-colors duration-200 hover:bg-blue-50/40 dark:bg-transparent"
+                  className="group transition-colors duration-150 hover:bg-gradient-to-r hover:from-blue-500/[0.04] hover:via-indigo-500/[0.02] hover:to-transparent"
                 >
-                  {/* ================= INDEX ================= */}
-                  <td className="px-4 py-4 sm:px-6">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-gray-100 bg-gray-50 text-xs font-bold text-gray-500 transition-all group-hover:border-blue-100 group-hover:bg-blue-50 group-hover:text-blue-600 dark:border-white/10 dark:bg-white/5 dark:text-gray-400 dark:group-hover:border-blue-500/20 dark:group-hover:bg-blue-500/10 dark:group-hover:text-blue-300">
-                      {(currentPage - 1) * rowsPerPage + index + 1}
-                    </div>
+                  {/* INDEX */}
+                  <td className={`${tdClass} text-center`}>
+                    <span className="border-border/60 bg-muted/60 text-muted-foreground inline-flex h-8 min-w-8 items-center justify-center rounded-xl border px-2 text-xs font-bold tabular-nums transition-colors group-hover:border-blue-500/35 group-hover:bg-blue-500/10 group-hover:text-blue-700 dark:group-hover:text-blue-300">
+                      {(safeCurrentPage - 1) * rowsPerPage + index + 1}
+                    </span>
                   </td>
 
-                  {/* ================= CAR BRAND ================= */}
-                  <td className="px-4 py-4 sm:px-6">
-                    <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-                      {/* ICON */}
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-blue-100 bg-blue-50 text-blue-600 transition-all duration-200 group-hover:scale-105 group-hover:shadow-sm dark:border-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300">
-                        <CarFront size={20} strokeWidth={2.2} />
+                  {/* CAR BRAND */}
+                  <td className={tdClass}>
+                    <div className="flex min-w-0 items-center gap-3.5">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500/15 to-indigo-500/15 text-blue-700 ring-1 ring-inset ring-blue-500/25 transition-transform duration-200 group-hover:scale-105 dark:text-blue-300">
+                        <CarFront
+                          className="h-5 w-5"
+                          strokeWidth={2.2}
+                          aria-hidden="true"
+                        />
                       </div>
 
-                      {/* INFO */}
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-gray-900 sm:text-[15px] dark:text-white">
+                        <p className="text-foreground truncate text-sm font-bold">
                           {item.carBrandName || '-'}
                         </p>
-
-                        <p className="mt-0.5 text-[11px] text-gray-400">
+                        <p className="text-muted-foreground mt-0.5 text-[11px]">
                           ยี่ห้อรถยนต์
                         </p>
                       </div>
                     </div>
                   </td>
 
-                  {/* ================= ACTION ================= */}
-                  <td className="px-4 py-4 sm:px-6">
+                  {/* ACTION */}
+                  <td className={tdClass}>
                     <div className="flex items-center justify-end gap-2">
-                      {/* EDIT */}
                       <button
                         type="button"
                         onClick={() => onEdit(item)}
                         title={`แก้ไข ${item.carBrandName}`}
                         aria-label={`แก้ไข ${item.carBrandName}`}
-                        className="group/edit inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-blue-100 bg-blue-50 px-2.5 text-xs font-semibold text-blue-600 transition-all hover:border-blue-200 hover:bg-blue-100 hover:shadow-sm sm:px-3 dark:border-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300 dark:hover:bg-blue-500/20"
+                        className="group/btn inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-blue-500/25 bg-gradient-to-r from-blue-500/10 to-indigo-500/10 px-3 text-xs font-semibold text-blue-800 transition-all hover:border-blue-500/45 hover:from-blue-500/20 hover:to-indigo-500/20 dark:border-blue-400/25 dark:text-blue-200"
                       >
                         <Pencil
-                          size={14}
-                          strokeWidth={2.3}
-                          className="shrink-0 transition-transform group-hover/edit:rotate-6"
+                          className="h-3.5 w-3.5 transition-transform group-hover/btn:rotate-6"
+                          aria-hidden="true"
                         />
-
                         <span className="hidden sm:inline">แก้ไข</span>
                       </button>
 
-                      {/* DELETE */}
                       <button
                         type="button"
                         onClick={() => onDelete(item)}
                         title={`ลบ ${item.carBrandName}`}
                         aria-label={`ลบ ${item.carBrandName}`}
-                        className="group/delete flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-red-100 bg-red-50 text-red-500 transition-all hover:border-red-200 hover:bg-red-100 hover:text-red-600 hover:shadow-sm dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/20"
+                        className="group/btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-rose-500/25 bg-rose-500/10 text-rose-600 transition-all hover:border-rose-500/45 hover:bg-rose-500/20 dark:text-rose-400"
                       >
                         <Trash2
-                          size={14}
-                          strokeWidth={2.3}
-                          className="transition-transform group-hover/delete:scale-110"
+                          className="h-3.5 w-3.5 transition-transform group-hover/btn:scale-110"
+                          aria-hidden="true"
                         />
                       </button>
                     </div>
@@ -140,135 +187,65 @@ export default function CarBrandTable({
         </table>
       </div>
 
-      {/* =====================================================
-          PAGINATION
-      ===================================================== */}
-      {!isLoading && totalItems > 0 && (
-        <div className="dark:bg-white/2 flex flex-col gap-4 border-t border-gray-100 bg-gray-50/40 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6 dark:border-white/10">
-          {/* ================= LEFT ================= */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-xs text-gray-400">แสดง</span>
-
-            <select
-              value={rowsPerPage}
-              onChange={(event) =>
-                onRowsPerPageChange(Number(event.target.value))
-              }
-              className="h-9 rounded-xl border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 shadow-sm outline-none transition hover:border-blue-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-white/10 dark:bg-gray-900 dark:text-gray-200"
-            >
-              {[5, 10, 20, 50].map((number) => (
-                <option key={number} value={number}>
-                  {number}
-                </option>
-              ))}
-            </select>
-
-            <span className="text-xs text-gray-400">รายการ</span>
-
-            <span className="mx-1 hidden h-4 w-px bg-gray-200 sm:block dark:bg-white/10" />
-
-            <span className="text-xs text-gray-400">
-              ทั้งหมด{' '}
-              <strong className="font-semibold text-gray-700 dark:text-gray-200">
-                {totalItems}
-              </strong>{' '}
-              รายการ
-            </span>
-          </div>
-
-          {/* ================= RIGHT ================= */}
-          <div className="flex items-center justify-between gap-2 sm:justify-end">
-            {/* PREVIOUS */}
-            <button
-              type="button"
-              onClick={() => onPageChange(Math.max(1, currentPage - 1))}
-              disabled={currentPage === 1}
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-xs font-medium text-gray-600 shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:bg-white/5 dark:text-gray-300"
-            >
-              <ArrowLeft size={16} strokeWidth={2.2} />
-
-              <span className="hidden sm:inline">ก่อนหน้า</span>
-            </button>
-
-            {/* PAGE */}
-            <div className="min-w-18 inline-flex h-9 items-center justify-center rounded-xl border border-gray-100 bg-white px-3 text-xs shadow-sm dark:border-white/10 dark:bg-white/5">
-              <span className="font-bold text-blue-600 dark:text-blue-400">
-                {currentPage}
-              </span>
-
-              <span className="mx-1.5 text-gray-300">/</span>
-
-              <span className="text-gray-500 dark:text-gray-300">
-                {totalPages}
-              </span>
-            </div>
-
-            {/* NEXT */}
-            <button
-              type="button"
-              onClick={() =>
-                onPageChange(Math.min(totalPages, currentPage + 1))
-              }
-              disabled={currentPage >= totalPages}
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-white shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-40"
-              style={{
-                background:
-                  'linear-gradient(90deg, rgb(59 130 246), rgb(79 70 229))',
-                color: '#ffffff',
-                boxShadow: '0 6px 14px rgba(79,70,229,0.18)',
-              }}
-            >
-              <span className="hidden sm:inline">ถัดไป</span>
-
-              <ArrowRight size={16} strokeWidth={2.2} stroke="#ffffff" />
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
+      {/* SHARED PAGINATION FOOTER */}
+      <TablePagination
+        currentPage={safeCurrentPage}
+        totalPages={safeTotalPages}
+        rowsPerPage={rowsPerPage}
+        totalItems={totalItems}
+        isLoading={isLoading}
+        theme="emerald"
+        ariaLabel="การแบ่งหน้าตารางยี่ห้อรถยนต์"
+        onPageChange={onPageChange}
+        onRowsPerPageChange={onRowsPerPageChange}
+      />
+    </section>
   );
 }
 
-/* =====================================================
-   LOADING
-===================================================== */
-
-function LoadingRow() {
+function LoadingRows({ rows }: { rows: number }) {
   return (
-    <tr>
-      <td colSpan={3} className="px-6 py-20">
-        <div className="flex flex-col items-center justify-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-100 bg-blue-50 dark:border-blue-500/20 dark:bg-blue-500/10">
-            <div className="h-7 w-7 animate-spin rounded-full border-[3px] border-blue-100 border-t-blue-500 dark:border-blue-500/20 dark:border-t-blue-400" />
-          </div>
-
-          <p className="mt-4 text-sm font-medium text-gray-500 dark:text-gray-400">
-            กำลังโหลดข้อมูลยี่ห้อรถยนต์...
-          </p>
-        </div>
-      </td>
-    </tr>
+    <>
+      {Array.from({ length: rows }).map((_, index) => (
+        <tr key={index} className="animate-pulse">
+          <td className={`${tdClass} text-center`}>
+            <div className="bg-muted mx-auto h-8 w-8 rounded-xl" />
+          </td>
+          <td className={tdClass}>
+            <div className="flex items-center gap-3.5">
+              <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-blue-500/15 to-indigo-500/15" />
+              <div className="space-y-1.5">
+                <div className="bg-muted h-4 w-36 rounded-md" />
+                <div className="bg-muted/70 h-3 w-20 rounded" />
+              </div>
+            </div>
+          </td>
+          <td className={tdClass}>
+            <div className="flex justify-end gap-2">
+              <div className="h-9 w-16 rounded-xl bg-gradient-to-r from-blue-500/15 to-indigo-500/15" />
+              <div className="h-9 w-9 rounded-xl bg-rose-500/10" />
+            </div>
+          </td>
+        </tr>
+      ))}
+    </>
   );
 }
-
-/* =====================================================
-   EMPTY
-===================================================== */
 
 function EmptyRow() {
   return (
     <tr>
-      <td colSpan={3} className="px-6 py-20">
+      <td colSpan={3} className="px-6 py-16">
         <div className="flex flex-col items-center justify-center text-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-blue-100 bg-blue-50 text-blue-500 dark:border-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300">
-            <CarFront size={28} strokeWidth={2} />
+          <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500/15 to-indigo-500/15 text-blue-600 ring-1 ring-inset ring-blue-500/25 dark:text-blue-400">
+            <SearchX className="h-6 w-6" aria-hidden="true" />
           </div>
 
-          <p className="mt-4 text-sm font-semibold text-gray-700 dark:text-gray-300">
+          <p className="text-foreground text-sm font-bold">
             ไม่พบข้อมูลยี่ห้อรถยนต์
           </p>
 
-          <p className="mt-1 text-xs text-gray-400">
+          <p className="text-muted-foreground mt-1 text-xs">
             ยังไม่มีรายการ หรือไม่พบข้อมูลจากคำค้นหา
           </p>
         </div>

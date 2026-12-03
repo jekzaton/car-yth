@@ -26,7 +26,6 @@ function getCoverImage(src: unknown): string {
   }
 
   const value = src.trim();
-
   if (!value) return getImageUrl(null);
 
   try {
@@ -73,7 +72,7 @@ export default function CarImageCell({ src, alt }: CarImageCellProps) {
   const imageSrc = hasError ? fallbackImage : coverImage;
 
   return (
-    <div className="dark:border-white/8 relative h-14 w-20 shrink-0 overflow-hidden rounded-xl border border-gray-200 bg-gray-100 shadow-sm dark:bg-white/5">
+    <div className="border-border/80 bg-muted/30 shadow-2xs group/img relative h-14 w-20 shrink-0 overflow-hidden rounded-xl border ring-1 ring-inset ring-blue-500/10">
       <Image
         key={imageSrc}
         src={imageSrc}
@@ -81,7 +80,7 @@ export default function CarImageCell({ src, alt }: CarImageCellProps) {
         fill
         unoptimized
         sizes="80px"
-        className="object-contain transition duration-300 hover:scale-105"
+        className="object-contain p-1 transition duration-300 group-hover/img:scale-105"
         onError={() => {
           if (!hasError) {
             console.error('โหลดรูปไม่ได้:', imageSrc);

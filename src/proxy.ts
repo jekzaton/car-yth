@@ -10,7 +10,10 @@ interface AuthTokenPayload {
   mustChangePassword: boolean;
 }
 
-const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? '/ythcar';
+const BASE_PATH = (process.env.NEXT_PUBLIC_BASE_PATH ?? '/ythcar').replace(
+  /\/$/,
+  '',
+);
 const SIGNIN_FULL_PATH = `${BASE_PATH}/signin`;
 
 const authRoutes = ['/signin', '/signup'];
@@ -73,19 +76,42 @@ async function getAuthPayload(
 // 2. HELPERS
 // ============================================================
 
+function isLocalHost(host: string): boolean {
+  return (
+    host === 'localhost' ||
+    host.startsWith('localhost:') ||
+    host === '127.0.0.1' ||
+    host.startsWith('127.0.0.1:') ||
+    host === '[::1]' ||
+    host.startsWith('[::1]:')
+  );
+}
+
 /**
- * หา Public Origin จริงของระบบ (ป้องกัน https://0.0.0.0:3000 ภายใน Docker)
+ * หา Public Origin จริงของระบบ:
+ * - ถ้าทดสอบบน localhost / 127.0.0.1 ให้ใช้ Origin ของเครื่อง Local เสมอ
+ * - ถ้าอยู่บน Docker Production ให้ใช้ APP_URL หรือ Reverse Proxy Headers (ป้องกัน 0.0.0.0:3000)
  */
 function getPublicOrigin(request: NextRequest): string {
+  const host = request.headers.get('host')?.trim() ?? '';
+  const forwardedHost =
+    request.headers.get('x-forwarded-host')?.split(',')[0]?.trim() ?? '';
+
+  // 1. กรณีรันทดสอบบนเครื่อง Local (http://localhost:3000)
+  if (isLocalHost(forwardedHost)) {
+    return `http://${forwardedHost}`;
+  }
+  if (!forwardedHost && isLocalHost(host)) {
+    return `http://${host}`;
+  }
+
+  // 2. ใช้ค่าจาก .env (APP_URL) สำหรับ Production
   const configuredAppUrl = process.env.APP_URL?.trim();
   if (configuredAppUrl) {
     return configuredAppUrl.replace(/\/$/, '');
   }
 
-  const forwardedHost = request.headers
-    .get('x-forwarded-host')
-    ?.split(',')[0]
-    ?.trim();
+  // 3. อ่านจาก Reverse Proxy Headers (Nginx / Cloudflare / Traefik)
   const forwardedProto =
     request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() || 'https';
 
@@ -93,13 +119,8 @@ function getPublicOrigin(request: NextRequest): string {
     return `${forwardedProto}://${forwardedHost}`;
   }
 
-  const host = request.headers.get('host')?.trim();
   if (host && !host.startsWith('0.0.0.0')) {
-    const proto =
-      host.startsWith('localhost') || host.startsWith('127.0.0.1')
-        ? 'http'
-        : forwardedProto;
-    return `${proto}://${host}`;
+    return `${forwardedProto}://${host}`;
   }
 
   return request.nextUrl.origin;
@@ -129,7 +150,7 @@ function getHomePath(statusLevel: StatusLevel): string {
 }
 
 /**
- * สร้าง URL สำหรับ Redirect ภายในโปรเจกต์โดยใช้ Public Origin จริงและมี /ythcar นำหน้าเสมอ
+ * สร้าง URL สำหรับ Redirect ภายในโปรเจกต์โดยใช้ Origin ที่เหมาะสมและมี /ythcar นำหน้าเสมอ
  */
 function redirectInternal(request: NextRequest, internalPath: string) {
   const origin = getPublicOrigin(request);
@@ -143,7 +164,7 @@ function redirectInternal(request: NextRequest, internalPath: string) {
 }
 
 /**
- * ส่งไปหน้า /ythcar/signin ด้วย Public Origin จริง พร้อมลบ Cookie เก่าที่หมดอายุ
+ * ส่งไปหน้า /ythcar/signin พร้อมลบ Cookie เก่าที่หมดอายุ
  */
 function redirectToSignin(request: NextRequest, deleteCookie = false) {
   const origin = getPublicOrigin(request);

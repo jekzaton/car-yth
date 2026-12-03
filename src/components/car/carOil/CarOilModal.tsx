@@ -1,6 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import axios from 'axios';
 import {
   CalendarDays,
@@ -9,18 +15,23 @@ import {
   Fuel,
   Gauge,
   LoaderCircle,
+  ReceiptText,
   Save,
+  Sparkles,
   UserRound,
   Wallet,
   X,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 
-import { CarOilItem } from '@/types/carOilType';
-import api from '@/lib/axios';
-import { CarItem } from '@/types/carType';
+import type { CarOilItem } from '@/types/carOilType';
+import type { CarItem } from '@/types/carType';
 import { getTodayLocal } from '@/types/dateType';
 import { formatPriceInput } from '@/utils/formatNumber';
+import SearchableSelect, {
+  type SearchableSelectOption,
+} from '@/components/common/SearchableSelect';
+import api from '@/lib/axios';
 
 // =========================================================
 // TYPES
@@ -42,9 +53,6 @@ type CarOilModalProps = {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => Promise<void> | void;
-
-  // ถ้ามีค่า = edit
-  // ถ้าไม่มี = create
   editingItem?: CarOilItem | null;
 };
 
@@ -90,7 +98,7 @@ export default function CarOilModal({
   const isEdit = Boolean(editingItem);
 
   // =========================================================
-  // SELECTED DATA
+  // SELECTED DATA & OPTIONS
   // =========================================================
 
   const selectedCar = useMemo(
@@ -108,6 +116,56 @@ export default function CarOilModal({
     [oilBrands, form.oilType],
   );
 
+  const carOptions = useMemo<SearchableSelectOption[]>(
+    () =>
+      cars.map((car) => {
+        const name =
+          [car.carBrand, car.carBrandSub].filter(Boolean).join(' ').trim() ||
+          'ไม่ระบุชื่อรถ';
+        return {
+          value: car.carCode,
+          label: name,
+          badge: car.licensePlate || undefined,
+          sublabel: `รหัสรถ: ${car.carCode}`,
+          keywords: [car.carCode, car.licensePlate ?? '', name],
+        };
+      }),
+    [cars],
+  );
+
+  const driverOptions = useMemo<SearchableSelectOption[]>(
+    () =>
+      drivers.map((driver) => ({
+        value: driver.userCode ?? '',
+        label: driver.fullName,
+        badge: driver.userCode || undefined,
+        sublabel: driver.userCode
+          ? `รหัสพนักงาน: ${driver.userCode}`
+          : undefined,
+        keywords: [driver.fullName, driver.userCode ?? ''],
+      })),
+    [drivers],
+  );
+
+  const oilOptions = useMemo<SearchableSelectOption[]>(
+    () =>
+      oilBrands.map((oil) => ({
+        value: String(oil.id),
+        label: oil.oilName,
+        keywords: [oil.oilName, String(oil.id)],
+      })),
+    [oilBrands],
+  );
+
+  // คำนวณราคาเฉลี่ยต่อลิตรสำหรับแสดงในแถบสรุปก่อนบันทึก
+  const pricePerLiter = useMemo(() => {
+    const liter = Number(form.literOil);
+    const price = Number(form.priceOil);
+    if (!Number.isFinite(liter) || liter <= 0) return null;
+    if (!Number.isFinite(price) || price <= 0) return null;
+    return price / liter;
+  }, [form.literOil, form.priceOil]);
+
   // =========================================================
   // FETCH OPTIONS
   // =========================================================
@@ -118,28 +176,17 @@ export default function CarOilModal({
 
       const [carResponse, driverResponse, oilResponse] = await Promise.all([
         api.get('/api/cars', {
-          params: {
-            status: 'active',
-            _t: Date.now(),
-          },
+          params: { status: 'active', _t: Date.now() },
         }),
-
         api.get('/api/users/user-car', {
-          params: {
-            status: 'active',
-            _t: Date.now(),
-          },
+          params: { status: 'active', _t: Date.now() },
         }),
-
         api.get('/api/cars/oil-brand', {
-          params: {
-            _t: Date.now(),
-          },
+          params: { _t: Date.now() },
         }),
       ]);
 
-      // ================= CARS =================
-
+      // CARS
       const carData = Array.isArray(carResponse.data?.data)
         ? carResponse.data.data
         : Array.isArray(carResponse.data)
@@ -151,27 +198,19 @@ export default function CarOilModal({
           id: number;
           carCode?: string;
           car_code?: string;
-
           carBrandSub?: string | null;
           car_brand_sub?: string | null;
-
           carBrand?: string | null;
           car_brand?: string | null;
-
           licensePlate?: string | null;
           license_plate?: string | null;
-
           status?: 'active' | 'inactive';
         }) => ({
           id: item.id,
           carCode: item.carCode ?? item.car_code ?? '',
-
           carBrandSub: item.carBrandSub ?? item.car_brand_sub ?? null,
-
           carBrand: item.carBrand ?? item.car_brand ?? null,
-
           licensePlate: item.licensePlate ?? item.license_plate ?? null,
-
           status: item.status,
         }),
       );
@@ -182,8 +221,7 @@ export default function CarOilModal({
         ),
       );
 
-      // ================= DRIVERS =================
-
+      // DRIVERS
       const driverData = Array.isArray(driverResponse.data?.data)
         ? driverResponse.data.data
         : Array.isArray(driverResponse.data)
@@ -208,7 +246,6 @@ export default function CarOilModal({
             const prefix = item.prefix ?? '';
             const firstName = item.firstName ?? item.first_name ?? '';
             const lastName = item.lastName ?? item.last_name ?? '';
-
             const fallbackName = `${prefix}${firstName} ${lastName}`.trim();
 
             return {
@@ -226,8 +263,7 @@ export default function CarOilModal({
 
       setDrivers(mappedDrivers);
 
-      // ================= OIL BRAND =================
-
+      // OIL BRANDS
       const oilData = Array.isArray(oilResponse.data?.data)
         ? oilResponse.data.data
         : [];
@@ -242,26 +278,16 @@ export default function CarOilModal({
       setOilBrands(mappedOilBrands.filter((item) => item.id && item.oilName));
     } catch (error) {
       console.error('Fetch car oil options error:', error);
-
       toast.error('ไม่สามารถโหลดข้อมูลสำหรับบันทึกการเติมน้ำมันได้');
     } finally {
       setIsLoadingOptions(false);
     }
   }, []);
 
-  // =========================================================
-  // OPEN MODAL
-  // =========================================================
-
   useEffect(() => {
     if (!isOpen) return;
-
     void fetchOptions();
   }, [isOpen, fetchOptions]);
-
-  // =========================================================
-  // SET FORM CREATE / EDIT
-  // =========================================================
 
   useEffect(() => {
     if (!isOpen) return;
@@ -274,11 +300,8 @@ export default function CarOilModal({
         kmDetail: String(editingItem.kmDetail ?? ''),
         literOil: String(editingItem.literOil ?? ''),
         priceOil: String(editingItem.priceOil ?? ''),
-
-        // แก้ตรงนี้
         oilType: String(editingItem.oilTypeId ?? ''),
       });
-
       return;
     }
 
@@ -287,9 +310,6 @@ export default function CarOilModal({
       dateOil: getCurrentDateTimeLocal(),
     });
   }, [isOpen, editingItem]);
-  // =========================================================
-  // FORM
-  // =========================================================
 
   const updateForm = (field: keyof CarOilForm, value: string) => {
     setForm((previous) => ({
@@ -298,20 +318,11 @@ export default function CarOilModal({
     }));
   };
 
-  // =========================================================
-  // CLOSE
-  // =========================================================
-
   const handleClose = () => {
     if (isSaving) return;
-
     setForm(initialForm);
     onClose();
   };
-
-  // =========================================================
-  // SAVE
-  // =========================================================
 
   const handleSave = async () => {
     if (!form.carCode) {
@@ -373,29 +384,15 @@ export default function CarOilModal({
       setIsSaving(true);
 
       if (editingItem) {
-        /*
-         * ถ้า API ของคุณใช้:
-         * PATCH /api/cars/car-oil/:id
-         *
-         * ให้ใช้ส่วนนี้
-         */
         await api.patch(`/api/cars/car-oil/${editingItem.id}`, payload);
-
         toast.success('แก้ไขข้อมูลการเติมน้ำมันเรียบร้อยแล้ว');
       } else {
         await api.post('/api/cars/car-oil', payload);
-
         toast.success('บันทึกข้อมูลการเติมน้ำมันเรียบร้อยแล้ว');
       }
 
-      /*
-       * reset โดยตรงก่อน ไม่เรียก handleClose()
-       * เพราะ handleClose ป้องกันการปิดตอน isSaving = true
-       */
       setForm(initialForm);
-
       await onSuccess();
-
       onClose();
     } catch (error) {
       console.error('Save car oil error:', error);
@@ -407,7 +404,6 @@ export default function CarOilModal({
               ? 'ไม่สามารถแก้ไขข้อมูลการเติมน้ำมันได้'
               : 'ไม่สามารถบันทึกข้อมูลการเติมน้ำมันได้'),
         );
-
         return;
       }
 
@@ -417,51 +413,59 @@ export default function CarOilModal({
     }
   };
 
-  // =========================================================
-  // HIDDEN
-  // =========================================================
-
   if (!isOpen) return null;
 
-  // =========================================================
-  // RENDER
-  // =========================================================
+  const carSummaryLabel = selectedCar
+    ? `${[selectedCar.carBrand, selectedCar.carBrandSub].filter(Boolean).join(' ')}${
+        selectedCar.licensePlate ? ` (${selectedCar.licensePlate})` : ''
+      }`
+    : 'ยังไม่เลือกรถ';
 
   return (
     <div
-      className="z-999999 fixed inset-0 flex items-center justify-center bg-black/50 p-3 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-[99999] flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:p-5"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           handleClose();
         }
       }}
     >
-      <div className="border-border bg-card text-card-foreground flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border shadow-2xl">
+      <div className="border-border/80 bg-card text-card-foreground flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border shadow-2xl">
+        {/* TOP GRADIENT ACCENT BAR */}
+        <div
+          aria-hidden="true"
+          className="h-1.5 w-full shrink-0 bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500"
+        />
+
         {/* =====================================================
             HEADER
         ===================================================== */}
-        <div className="border-border relative overflow-hidden border-b px-5 py-5 sm:px-6">
-          <div className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-amber-500/10 blur-3xl" />
+        <div className="border-border/80 relative shrink-0 overflow-hidden border-b bg-gradient-to-r from-amber-500/[0.08] via-orange-500/[0.04] to-transparent px-5 py-4 sm:px-6 sm:py-5">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-amber-500/15 blur-3xl"
+          />
 
           <div className="relative flex items-start justify-between gap-4">
-            <div className="flex min-w-0 items-center gap-3">
-              <div
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white shadow-lg"
-                style={{
-                  background:
-                    'linear-gradient(135deg, rgb(245 158 11), rgb(249 115 22))',
-                }}
-              >
-                <Fuel size={21} strokeWidth={2.4} stroke="#ffffff" />
+            <div className="flex min-w-0 items-center gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500 text-white shadow-lg shadow-orange-500/25 ring-1 ring-inset ring-white/25">
+                <Fuel className="h-5 w-5" aria-hidden="true" />
               </div>
 
               <div className="min-w-0">
-                <h2 className="text-foreground text-base font-bold sm:text-lg">
-                  {isEdit ? 'แก้ไขข้อมูลเติมน้ำมัน' : 'เพิ่มข้อมูลเติมน้ำมัน'}
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="bg-gradient-to-r from-slate-900 via-amber-950 to-orange-900 bg-clip-text text-base font-extrabold tracking-tight text-transparent sm:text-lg dark:from-white dark:via-amber-100 dark:to-orange-200">
+                    {isEdit ? 'แก้ไขข้อมูลเติมน้ำมัน' : 'เพิ่มข้อมูลเติมน้ำมัน'}
+                  </h2>
 
-                <p className="text-muted-foreground mt-1 text-xs">
-                  บันทึกข้อมูลรถ คนขับ เลขไมล์ ปริมาณ และค่าใช้จ่าย
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/25 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-200">
+                    <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                    {isEdit ? 'โหมดแก้ไข' : 'บันทึกรายการใหม่'}
+                  </span>
+                </div>
+
+                <p className="text-muted-foreground mt-0.5 text-xs">
+                  บันทึกข้อมูลรถ พนักงานขับรถ เลขไมล์ ปริมาณ และยอดค่าใช้จ่าย
                 </p>
               </div>
             </div>
@@ -470,9 +474,10 @@ export default function CarOilModal({
               type="button"
               onClick={handleClose}
               disabled={isSaving}
-              className="border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label="ปิดหน้าต่าง"
+              className="border-border bg-background text-muted-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition hover:border-rose-500/35 hover:bg-rose-500/10 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -480,73 +485,61 @@ export default function CarOilModal({
         {/* =====================================================
             BODY
         ===================================================== */}
-        <div className="custom-scrollbar flex-1 overflow-y-auto p-5 sm:p-6">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6">
           {isLoadingOptions ? (
             <div className="flex min-h-80 flex-col items-center justify-center">
               <LoaderCircle className="h-8 w-8 animate-spin text-amber-500" />
-
-              <p className="text-muted-foreground mt-3 text-sm">
-                กำลังโหลดข้อมูล...
+              <p className="text-muted-foreground mt-3 text-sm font-medium">
+                กำลังโหลดข้อมูลรถยนต์และคนขับ...
               </p>
             </div>
           ) : (
-            <div className="space-y-6">
+            <div className="space-y-5">
               {/* =================================================
-                  VEHICLE
+                  SECTION 1: VEHICLE & DRIVER
               ================================================= */}
               <Section
                 icon={<CarFront className="h-4 w-4" />}
-                title="ข้อมูลรถยนต์และคนขับ"
-                description="เลือกรถยนต์และผู้ขับรถ"
+                title="ข้อมูลรถยนต์และพนักงานขับรถ"
+                description="พิมพ์ชื่อรถ ทะเบียน รหัสรถ หรือชื่อคนขับเพื่อค้นหาและเลือก"
               >
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <Field label="รถยนต์" required>
-                    <select
+                    <SearchableSelect
                       value={form.carCode}
-                      onChange={(event) =>
-                        updateForm('carCode', event.target.value)
-                      }
-                      className={inputClass}
-                    >
-                      <option value="">เลือกรถยนต์</option>
-
-                      {cars.map((car) => (
-                        <option key={car.id} value={car.carCode}>
-                          {[car.carBrand, car.carBrandSub]
-                            .filter(Boolean)
-                            .join(' ')}
-                          {car.licensePlate ? ` • ${car.licensePlate}` : ''}
-                        </option>
-                      ))}
-                    </select>
+                      options={carOptions}
+                      theme="amber"
+                      placeholder="เลือกรถยนต์..."
+                      searchPlaceholder="พิมพ์ชื่อรถ, ทะเบียน หรือรหัสรถ..."
+                      emptyText="ไม่พบรถยนต์ที่ค้นหา"
+                      icon={<CarFront className="h-4 w-4 text-orange-500" />}
+                      onChange={(val) => updateForm('carCode', val)}
+                    />
                   </Field>
 
-                  <Field label="คนขับรถ" required>
-                    <select
+                  <Field label="พนักงานขับรถ" required>
+                    <SearchableSelect
                       value={form.driverCode}
-                      onChange={(event) =>
-                        updateForm('driverCode', event.target.value)
-                      }
-                      className={inputClass}
-                    >
-                      <option value="">เลือกคนขับรถ</option>
-
-                      {drivers.map((driver) => (
-                        <option key={driver.id} value={driver.userCode ?? ''}>
-                          {driver.fullName}
-                          {driver.userCode ? ` (${driver.userCode})` : ''}
-                        </option>
-                      ))}
-                    </select>
+                      options={driverOptions}
+                      theme="amber"
+                      placeholder="เลือกพนักงานขับรถ..."
+                      searchPlaceholder="พิมพ์ชื่อ-นามสกุล หรือรหัสพนักงาน..."
+                      emptyText="ไม่พบพนักงานขับรถที่ค้นหา"
+                      icon={<UserRound className="h-4 w-4 text-amber-500" />}
+                      onChange={(val) => updateForm('driverCode', val)}
+                    />
                   </Field>
                 </div>
 
+                {/* SELECTED PREVIEW BADGES */}
                 {(selectedCar || selectedDriver) && (
                   <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {selectedCar && (
-                      <div className="rounded-xl border border-blue-500/15 bg-blue-500/5 p-3">
+                      <div className="rounded-xl border border-orange-500/20 bg-gradient-to-r from-orange-500/10 via-amber-500/5 to-transparent p-3">
                         <div className="flex items-start gap-2.5">
-                          <CarFront className="mt-0.5 h-4 w-4 shrink-0 text-blue-500" />
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-500/15 text-orange-600 dark:text-orange-300">
+                            <CarFront className="h-4 w-4" aria-hidden="true" />
+                          </div>
 
                           <div className="min-w-0">
                             <p className="text-foreground truncate text-xs font-bold">
@@ -555,9 +548,11 @@ export default function CarOilModal({
                                 .join(' ') || '-'}
                             </p>
 
-                            <p className="text-muted-foreground mt-1 text-[11px]">
+                            <p className="text-muted-foreground mt-0.5 text-[11px] tabular-nums">
                               รหัส {selectedCar.carCode || '-'} · ทะเบียน{' '}
-                              {selectedCar.licensePlate || '-'}
+                              <span className="text-foreground font-semibold">
+                                {selectedCar.licensePlate || '-'}
+                              </span>
                             </p>
                           </div>
                         </div>
@@ -565,17 +560,19 @@ export default function CarOilModal({
                     )}
 
                     {selectedDriver && (
-                      <div className="rounded-xl border border-indigo-500/15 bg-indigo-500/5 p-3">
+                      <div className="rounded-xl border border-amber-500/20 bg-gradient-to-r from-amber-500/10 via-yellow-500/5 to-transparent p-3">
                         <div className="flex items-start gap-2.5">
-                          <UserRound className="mt-0.5 h-4 w-4 shrink-0 text-indigo-500" />
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                            <UserRound className="h-4 w-4" aria-hidden="true" />
+                          </div>
 
                           <div className="min-w-0">
                             <p className="text-foreground truncate text-xs font-bold">
                               {selectedDriver.fullName}
                             </p>
 
-                            <p className="text-muted-foreground mt-1 text-[11px]">
-                              รหัส {selectedDriver.userCode || '-'}
+                            <p className="text-muted-foreground mt-0.5 text-[11px] tabular-nums">
+                              รหัสพนักงาน {selectedDriver.userCode || '-'}
                             </p>
                           </div>
                         </div>
@@ -586,142 +583,115 @@ export default function CarOilModal({
               </Section>
 
               {/* =================================================
-                  OIL INFORMATION
+                  SECTION 2: OIL DETAILS
               ================================================= */}
               <Section
                 icon={<Fuel className="h-4 w-4" />}
-                title="ข้อมูลการเติมน้ำมัน"
-                description="ระบุวันที่ เลขไมล์ และประเภทน้ำมัน"
+                title="รายละเอียดการเติมน้ำมัน"
+                description="ระบุวันเวลา เลขไมล์ ชนิดน้ำมัน ปริมาณลิตร และยอดเงิน"
               >
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <Field label="วันที่ / เวลาเติมน้ำมัน" required>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.35fr_0.65fr]">
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1.35fr_0.65fr]">
                       {/* DATE */}
-                      <div>
-                        <div className="relative">
-                          <CalendarDays className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-amber-500" />
+                      <div className="relative">
+                        <CalendarDays className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-amber-500" />
 
-                          <input
-                            type="date"
-                            value={
-                              form.dateOil ? form.dateOil.split('T')[0] : ''
-                            }
-                            onChange={(event) => {
-                              const date = event.target.value;
+                        <input
+                          type="date"
+                          value={form.dateOil ? form.dateOil.split('T')[0] : ''}
+                          onChange={(event) => {
+                            const date = event.target.value;
+                            const time = form.dateOil?.includes('T')
+                              ? form.dateOil.split('T')[1]?.slice(0, 5) ||
+                                '08:00'
+                              : '08:00';
 
-                              const time = form.dateOil?.includes('T')
-                                ? form.dateOil.split('T')[1]?.slice(0, 5) ||
-                                  '08:00'
-                                : '08:00';
-
-                              updateForm(
-                                'dateOil',
-                                date ? `${date}T${time}` : '',
-                              );
-                            }}
-                            className={`${inputClass} pl-10`}
-                          />
-                        </div>
+                            updateForm(
+                              'dateOil',
+                              date ? `${date}T${time}` : '',
+                            );
+                          }}
+                          className={`${inputClass} pl-10 tabular-nums`}
+                        />
                       </div>
 
                       {/* TIME */}
-                      <div className="relative">
-                        <div className="border-border bg-background flex h-11 items-center overflow-hidden rounded-xl border shadow-sm transition-all focus-within:border-amber-500 focus-within:ring-4 focus-within:ring-amber-500/10 hover:border-amber-400/60">
-                          {/* HOUR */}
-                          <select
-                            value={
-                              form.dateOil?.includes('T')
-                                ? form.dateOil.split('T')[1]?.slice(0, 2) || ''
-                                : ''
-                            }
-                            onChange={(event) => {
-                              const hour = event.target.value;
+                      <div className="border-border bg-background shadow-2xs flex h-11 items-center overflow-hidden rounded-xl border transition-all focus-within:border-amber-500 focus-within:ring-4 focus-within:ring-amber-500/10 hover:border-amber-400/60">
+                        <select
+                          aria-label="ชั่วโมง"
+                          value={
+                            form.dateOil?.includes('T')
+                              ? form.dateOil.split('T')[1]?.slice(0, 2) || ''
+                              : ''
+                          }
+                          onChange={(event) => {
+                            const hour = event.target.value;
+                            const date = form.dateOil?.includes('T')
+                              ? form.dateOil.split('T')[0]
+                              : getTodayLocal();
+                            const minute = form.dateOil?.includes('T')
+                              ? form.dateOil.split('T')[1]?.slice(3, 5) || '00'
+                              : '00';
 
-                              const date = form.dateOil?.includes('T')
-                                ? form.dateOil.split('T')[0]
-                                : getTodayLocal();
+                            updateForm('dateOil', `${date}T${hour}:${minute}`);
+                          }}
+                          className="text-foreground h-full flex-1 cursor-pointer appearance-none bg-transparent px-2 text-center text-sm font-bold tabular-nums outline-none"
+                        >
+                          {Array.from({ length: 24 }, (_, index) => {
+                            const hour = String(index).padStart(2, '0');
+                            return (
+                              <option key={hour} value={hour}>
+                                {hour}
+                              </option>
+                            );
+                          })}
+                        </select>
 
-                              const minute = form.dateOil?.includes('T')
-                                ? form.dateOil.split('T')[1]?.slice(3, 5) ||
-                                  '00'
-                                : '00';
+                        <span className="text-muted-foreground text-sm font-bold">
+                          :
+                        </span>
 
-                              updateForm(
-                                'dateOil',
-                                `${date}T${hour}:${minute}`,
-                              );
-                            }}
-                            className="text-foreground h-full flex-1 appearance-none bg-transparent px-3 text-center text-sm font-semibold outline-none"
-                          >
-                            {Array.from({ length: 24 }, (_, index) => {
-                              const hour = String(index).padStart(2, '0');
+                        <select
+                          aria-label="นาที"
+                          value={
+                            form.dateOil?.includes('T')
+                              ? form.dateOil.split('T')[1]?.slice(3, 5) || ''
+                              : ''
+                          }
+                          onChange={(event) => {
+                            const minute = event.target.value;
+                            const date = form.dateOil?.includes('T')
+                              ? form.dateOil.split('T')[0]
+                              : getTodayLocal();
+                            const hour = form.dateOil?.includes('T')
+                              ? form.dateOil.split('T')[1]?.slice(0, 2) || '00'
+                              : '00';
 
-                              return (
-                                <option key={hour} value={hour}>
-                                  {hour}
-                                </option>
-                              );
-                            })}
-                          </select>
+                            updateForm('dateOil', `${date}T${hour}:${minute}`);
+                          }}
+                          className="text-foreground h-full flex-1 cursor-pointer appearance-none bg-transparent px-2 text-center text-sm font-bold tabular-nums outline-none"
+                        >
+                          {Array.from({ length: 60 }, (_, index) => {
+                            const minute = String(index).padStart(2, '0');
+                            return (
+                              <option key={minute} value={minute}>
+                                {minute}
+                              </option>
+                            );
+                          })}
+                        </select>
 
-                          {/* COLON */}
-                          <span className="text-sm font-bold text-gray-400">
-                            :
-                          </span>
-
-                          {/* MINUTE */}
-                          <select
-                            value={
-                              form.dateOil?.includes('T')
-                                ? form.dateOil.split('T')[1]?.slice(3, 5) || ''
-                                : ''
-                            }
-                            onChange={(event) => {
-                              const minute = event.target.value;
-
-                              const date = form.dateOil?.includes('T')
-                                ? form.dateOil.split('T')[0]
-                                : getTodayLocal();
-
-                              const hour = form.dateOil?.includes('T')
-                                ? form.dateOil.split('T')[1]?.slice(0, 2) ||
-                                  '00'
-                                : '00';
-
-                              updateForm(
-                                'dateOil',
-                                `${date}T${hour}:${minute}`,
-                              );
-                            }}
-                            className="text-foreground h-full flex-1 appearance-none bg-transparent px-3 text-center text-sm font-semibold outline-none"
-                          >
-                            {Array.from({ length: 60 }, (_, index) => {
-                              const minute = String(index).padStart(2, '0');
-
-                              return (
-                                <option key={minute} value={minute}>
-                                  {minute}
-                                </option>
-                              );
-                            })}
-                          </select>
-
-                          {/* TIME LABEL */}
-                          <span className="text-muted-foreground mr-3 text-[10px]">
-                            น.
-                          </span>
-                        </div>
+                        <span className="text-muted-foreground mr-2.5 text-[10px] font-semibold">
+                          น.
+                        </span>
                       </div>
                     </div>
-
-                    <p className="text-muted-foreground mt-1.5 text-[10px]">
-                      เลือกวันที่และเวลาที่เติมน้ำมัน
-                    </p>
                   </Field>
 
                   <Field label="เลขไมล์ปัจจุบัน" required>
                     <div className="relative">
-                      <Gauge className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-500" />
+                      <Gauge className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-orange-500" />
 
                       <input
                         type="number"
@@ -732,36 +702,31 @@ export default function CarOilModal({
                           updateForm('kmDetail', event.target.value)
                         }
                         placeholder="เช่น 12500"
-                        className={`${inputClass} pl-10 pr-14`}
+                        className={`${inputClass} pl-10 pr-12 tabular-nums`}
                       />
 
-                      <span className="text-muted-foreground pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs">
+                      <span className="text-muted-foreground pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold">
                         กม.
                       </span>
                     </div>
                   </Field>
 
                   <Field label="ประเภทน้ำมัน" required>
-                    <select
+                    <SearchableSelect
                       value={form.oilType}
-                      onChange={(event) =>
-                        updateForm('oilType', event.target.value)
-                      }
-                      className={inputClass}
-                    >
-                      <option value="">เลือกประเภทน้ำมัน</option>
-
-                      {oilBrands.map((oil) => (
-                        <option key={oil.id} value={String(oil.id)}>
-                          {oil.oilName}
-                        </option>
-                      ))}
-                    </select>
+                      options={oilOptions}
+                      theme="amber"
+                      placeholder="เลือกประเภทน้ำมัน..."
+                      searchPlaceholder="พิมพ์ชื่อประเภทน้ำมัน..."
+                      emptyText="ไม่พบประเภทน้ำมันที่ค้นหา"
+                      icon={<Fuel className="h-4 w-4 text-amber-500" />}
+                      onChange={(val) => updateForm('oilType', val)}
+                    />
                   </Field>
 
                   <Field label="ปริมาณน้ำมัน" required>
                     <div className="relative">
-                      <Droplets className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-sky-500" />
+                      <Droplets className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-cyan-500" />
 
                       <input
                         type="number"
@@ -772,10 +737,10 @@ export default function CarOilModal({
                           updateForm('literOil', event.target.value)
                         }
                         placeholder="เช่น 35.50"
-                        className={`${inputClass} pl-10 pr-14`}
+                        className={`${inputClass} pl-10 pr-12 tabular-nums`}
                       />
 
-                      <span className="text-muted-foreground pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs">
+                      <span className="text-muted-foreground pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold">
                         ลิตร
                       </span>
                     </div>
@@ -794,112 +759,115 @@ export default function CarOilModal({
                           }
                           onChange={(event) => {
                             const raw = event.target.value.replace(/,/g, '');
-
-                            // อนุญาตเฉพาะตัวเลข และทศนิยมไม่เกิน 2 ตำแหน่ง
                             if (!/^\d*(\.\d{0,2})?$/.test(raw)) {
                               return;
                             }
-
                             updateForm('priceOil', raw);
                           }}
                           onBlur={() => {
                             if (!form.priceOil) return;
-
                             const value = Number(form.priceOil);
-
                             if (Number.isFinite(value)) {
                               updateForm('priceOil', value.toFixed(2));
                             }
                           }}
                           placeholder="เช่น 1,250.00"
-                          className={`${inputClass} pl-10 pr-16 text-base font-semibold`}
+                          className={`${inputClass} pl-10 pr-14 text-base font-bold tabular-nums`}
                         />
 
-                        <span className="text-muted-foreground pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-medium">
+                        <span className="text-muted-foreground pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold">
                           บาท
                         </span>
                       </div>
                     </Field>
                   </div>
                 </div>
-
-                {/* SUMMARY */}
-                {(form.literOil || form.priceOil || selectedOil) && (
-                  <div className="mt-4 overflow-hidden rounded-xl border border-emerald-500/15 bg-emerald-500/5">
-                    <div className="divide-border grid grid-cols-1 divide-y sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-                      <SummaryItem
-                        label="ประเภทน้ำมัน"
-                        value={selectedOil?.oilName || '-'}
-                      />
-
-                      <SummaryItem
-                        label="ปริมาณ"
-                        value={
-                          form.literOil
-                            ? `${formatNumber(Number(form.literOil))} ลิตร`
-                            : '-'
-                        }
-                      />
-
-                      <SummaryItem
-                        label="ค่าใช้จ่าย"
-                        value={
-                          form.priceOil
-                            ? `${formatMoney(Number(form.priceOil))} บาท`
-                            : '-'
-                        }
-                        highlight
-                      />
-                    </div>
-                  </div>
-                )}
               </Section>
             </div>
           )}
         </div>
 
         {/* =====================================================
-            FOOTER
+            STICKY PRE-SAVE SUMMARY BAR + FOOTER ACTIONS
         ===================================================== */}
-        <div className="border-border bg-muted/30 flex flex-col-reverse gap-2 border-t px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
-          <button
-            type="button"
-            onClick={handleClose}
-            disabled={isSaving}
-            className="border-border bg-background text-foreground hover:bg-accent inline-flex h-11 items-center justify-center rounded-xl border px-5 text-sm font-semibold shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            ยกเลิก
-          </button>
-
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={isSaving || isLoadingOptions}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl px-6 text-sm font-semibold text-white shadow-md transition hover:-translate-y-0.5 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
-            style={{
-              background:
-                'linear-gradient(90deg, rgb(245 158 11), rgb(249 115 22))',
-              boxShadow: '0 8px 20px rgba(249,115,22,0.18)',
-            }}
-          >
-            {isSaving ? (
-              <>
-                <LoaderCircle
-                  size={17}
-                  stroke="#ffffff"
-                  className="animate-spin"
+        <div className="border-border/80 bg-muted/25 shrink-0 border-t">
+          {/* PRE-SAVE SUMMARY BAR (แสดงตลอดก่อนบันทึก) */}
+          <div className="border-border/60 border-b bg-gradient-to-r from-amber-500/[0.08] via-orange-500/[0.05] to-rose-500/[0.06] px-5 py-3 sm:px-6">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-900 dark:text-amber-200">
+                <ReceiptText
+                  className="h-3.5 w-3.5 text-orange-600 dark:text-amber-400"
+                  aria-hidden="true"
                 />
-                <span className="text-white">กำลังบันทึก...</span>
-              </>
-            ) : (
-              <>
-                <Save size={17} strokeWidth={2.4} stroke="#ffffff" />
-                <span className="text-white">
-                  {isEdit ? 'บันทึกการแก้ไข' : 'บันทึกข้อมูล'}
+                สรุปรายการก่อนบันทึก
+              </span>
+
+              {pricePerLiter !== null && (
+                <span className="rounded-md border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold tabular-nums text-amber-800 dark:text-amber-200">
+                  เฉลี่ย {formatMoney(pricePerLiter)} บาท/ลิตร
                 </span>
-              </>
-            )}
-          </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <FooterSummaryCell label="รถ / ทะเบียน" value={carSummaryLabel} />
+
+              <FooterSummaryCell
+                label="ชนิดน้ำมัน"
+                value={selectedOil?.oilName || '-'}
+              />
+
+              <FooterSummaryCell
+                label="ปริมาณที่เติม"
+                value={
+                  form.literOil && Number(form.literOil) > 0
+                    ? `${formatNumber(Number(form.literOil))} ลิตร`
+                    : '0 ลิตร'
+                }
+              />
+
+              <FooterSummaryCell
+                label="ยอดเงินรวมสุทธิ"
+                value={
+                  form.priceOil && Number(form.priceOil) > 0
+                    ? `${formatMoney(Number(form.priceOil))} บาท`
+                    : '0.00 บาท'
+                }
+                highlight
+              />
+            </div>
+          </div>
+
+          {/* ACTION BUTTONS */}
+          <div className="flex flex-col-reverse gap-2.5 px-5 py-3.5 sm:flex-row sm:justify-end sm:px-6">
+            <button
+              type="button"
+              onClick={handleClose}
+              disabled={isSaving}
+              className="border-border bg-background text-muted-foreground hover:bg-muted shadow-2xs inline-flex h-11 items-center justify-center rounded-xl border px-5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              ยกเลิก
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={isSaving || isLoadingOptions}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 px-6 text-sm font-bold text-white shadow-md shadow-orange-500/25 transition-all hover:-translate-y-0.5 hover:from-amber-600 hover:via-orange-600 hover:to-rose-600 hover:shadow-lg disabled:pointer-events-none disabled:opacity-60"
+            >
+              {isSaving ? (
+                <>
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                  <span>กำลังบันทึก...</span>
+                </>
+              ) : (
+                <>
+                  <Save className="h-4 w-4" />
+                  <span>{isEdit ? 'บันทึกการแก้ไข' : 'บันทึกข้อมูล'}</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -907,7 +875,7 @@ export default function CarOilModal({
 }
 
 // =========================================================
-// FIELD
+// SUB COMPONENTS & HELPERS
 // =========================================================
 
 function Field({
@@ -917,24 +885,18 @@ function Field({
 }: {
   label: string;
   required?: boolean;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
     <div>
       <label className="text-foreground mb-1.5 block text-xs font-semibold">
         {label}
-
-        {required && <span className="ml-1 text-red-500">*</span>}
+        {required && <span className="ml-1 text-rose-500">*</span>}
       </label>
-
       {children}
     </div>
   );
 }
-
-// =========================================================
-// SECTION
-// =========================================================
 
 function Section({
   icon,
@@ -942,21 +904,20 @@ function Section({
   description,
   children,
 }: {
-  icon: React.ReactNode;
+  icon: ReactNode;
   title: string;
   description: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
-    <section className="border-border bg-background/50 rounded-2xl border p-4 sm:p-5">
+    <section className="border-border/80 bg-muted/15 rounded-2xl border p-4 sm:p-5">
       <div className="mb-4 flex items-start gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-500">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500/15 to-orange-500/15 text-orange-600 ring-1 ring-inset ring-amber-500/25 dark:text-amber-300">
           {icon}
         </div>
 
         <div>
           <h3 className="text-foreground text-sm font-bold">{title}</h3>
-
           <p className="text-muted-foreground mt-0.5 text-[11px]">
             {description}
           </p>
@@ -968,11 +929,7 @@ function Section({
   );
 }
 
-// =========================================================
-// SUMMARY
-// =========================================================
-
-function SummaryItem({
+function FooterSummaryCell({
   label,
   value,
   highlight = false,
@@ -982,14 +939,18 @@ function SummaryItem({
   highlight?: boolean;
 }) {
   return (
-    <div className="px-4 py-3">
+    <div
+      className={`rounded-xl border px-3 py-2 ${
+        highlight
+          ? 'border-amber-500/30 bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-rose-500/10'
+          : 'border-border/60 bg-background/80'
+      }`}
+    >
       <p className="text-muted-foreground text-[10px] font-medium">{label}</p>
-
       <p
-        className={`mt-1 text-sm font-bold ${
-          highlight
-            ? 'text-emerald-600 dark:text-emerald-400'
-            : 'text-foreground'
+        title={value}
+        className={`mt-0.5 truncate text-xs font-extrabold tabular-nums ${
+          highlight ? 'text-orange-700 dark:text-amber-300' : 'text-foreground'
         }`}
       >
         {value}
@@ -998,17 +959,13 @@ function SummaryItem({
   );
 }
 
-// =========================================================
-// CLASS
-// =========================================================
-
 const inputClass = `
   h-11 w-full rounded-xl
   border border-border
   bg-background
   px-3
   text-sm font-medium text-foreground
-  shadow-sm outline-none
+  shadow-2xs outline-none
   transition-all duration-200
   placeholder:text-muted-foreground
   hover:border-amber-400/60
@@ -1018,45 +975,28 @@ const inputClass = `
   disabled:opacity-60
 `;
 
-// =========================================================
-// DATE
-// =========================================================
-
 function getCurrentDateTimeLocal() {
   const date = new Date();
-
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
-
   const hour = String(date.getHours()).padStart(2, '0');
   const minute = String(date.getMinutes()).padStart(2, '0');
-
   return `${year}-${month}-${day}T${hour}:${minute}`;
 }
 
 function toDateTimeLocal(value?: string | null) {
   if (!value) return '';
-
   const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return '';
-  }
+  if (Number.isNaN(date.getTime())) return '';
 
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
-
   const hour = String(date.getHours()).padStart(2, '0');
   const minute = String(date.getMinutes()).padStart(2, '0');
-
   return `${year}-${month}-${day}T${hour}:${minute}`;
 }
-
-// =========================================================
-// NUMBER
-// =========================================================
 
 function formatNumber(value: number) {
   return new Intl.NumberFormat('th-TH', {

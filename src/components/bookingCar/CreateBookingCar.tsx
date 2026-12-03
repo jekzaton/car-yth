@@ -1,34 +1,35 @@
 'use client';
 
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import axios from 'axios';
-
-import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
+  BadgeCheck,
   CalendarClock,
   CarFront,
   Check,
   Clock3,
   FilePenLine,
-  Loader2,
+  LoaderCircle,
   MapPin,
   Minus,
   PhoneCall,
   Plus,
+  ReceiptText,
   Save,
   Smartphone,
+  Sparkles,
   UsersRound,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
-
-import { CarItem, TypeCar } from '@/types/carType';
-import BookingDateTimeRange from './BookingDateTimeRange';
-import FreeBookingCar from './FreeBookingCar';
 import { Controller, useForm, type SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
+import type { CarItem, TypeCar } from '@/types/carType';
 import { bookingSchema, type BookingForm } from '@/types/bookingCarType';
+import BookingDateTimeRange from './BookingDateTimeRange';
+import FreeBookingCar from './FreeBookingCar';
 import api from '@/lib/axios';
 import { formatPhoneNumber } from '@/utils/formatPhone';
 
@@ -36,23 +37,23 @@ const urgencyOptions = [
   {
     value: 'normal',
     label: 'ปกติ',
-    description: 'การเดินทางทั่วไป',
+    description: 'การเดินทางปฏิบัติงานทั่วไป',
     className:
-      'border-green-200 bg-green-50 text-green-700 dark:border-green-500/20 dark:bg-green-500/10 dark:text-green-300',
+      'border-emerald-500/35 bg-emerald-500/12 text-emerald-800 dark:text-emerald-200',
   },
   {
     value: 'urgent',
     label: 'ด่วน',
     description: 'ต้องการใช้งานเร่งด่วน',
     className:
-      'border-yellow-200 bg-yellow-50 text-yellow-700 dark:border-yellow-500/20 dark:bg-yellow-500/10 dark:text-yellow-300',
+      'border-amber-500/35 bg-amber-500/12 text-amber-800 dark:text-amber-200',
   },
   {
     value: 'emergency',
     label: 'ฉุกเฉิน',
     description: 'กรณีจำเป็นเร่งด่วนมาก',
     className:
-      'border-red-200 bg-red-50 text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300',
+      'border-rose-500/35 bg-rose-500/12 text-rose-800 dark:text-rose-200',
   },
 ] as const;
 
@@ -76,7 +77,6 @@ export default function CreateBookingCar() {
   } = useForm({
     resolver: zodResolver(bookingSchema),
     mode: 'onTouched',
-
     defaultValues: {
       startDate: '',
       startTime: '',
@@ -125,7 +125,7 @@ export default function CreateBookingCar() {
       }
     };
 
-    loadTypeCars();
+    void loadTypeCars();
   }, []);
 
   const startDate = watch('startDate');
@@ -134,24 +134,35 @@ export default function CreateBookingCar() {
   const endTime = watch('endTime');
   const selectedTypeCar = watch('typeCar');
   const selectedCarCode = watch('carCode');
+  const selectedUrgency = watch('levelStatus');
+  const destination = watch('destination');
   const passengerCount = watch('countPeople');
 
   const filteredCars = useMemo(() => {
     const keyword = carSearch.trim().toLowerCase();
+    if (!keyword) return availableCars;
 
-    if (!keyword) {
-      return availableCars;
-    }
-
-    return availableCars.filter((car) => {
-      return (
+    return availableCars.filter(
+      (car) =>
         car.carBrandSub?.toLowerCase().includes(keyword) ||
         car.carBrand?.toLowerCase().includes(keyword) ||
         car.carCode?.toLowerCase().includes(keyword) ||
-        car.licensePlate?.toLowerCase().includes(keyword)
-      );
-    });
+        car.licensePlate?.toLowerCase().includes(keyword),
+    );
   }, [availableCars, carSearch]);
+
+  const selectedCarObj = useMemo(
+    () => availableCars.find((c) => c.carCode === selectedCarCode) ?? null,
+    [availableCars, selectedCarCode],
+  );
+
+  const selectedTypeName = useMemo(() => {
+    if (!selectedTypeCar) return '-';
+    return (
+      typeCars.find((t) => String(t.typeCarId) === selectedTypeCar)?.typeName ??
+      '-'
+    );
+  }, [typeCars, selectedTypeCar]);
 
   const canCheckAvailability = useMemo(() => {
     if (!startDate || !startTime || !endDate || !endTime) {
@@ -192,7 +203,6 @@ export default function CreateBookingCar() {
     try {
       setLoadingCars(true);
       setHasCheckedCars(true);
-
       setValue('carCode', '');
 
       const response = await api.get('/api/car-bookings/car-calendar-day', {
@@ -201,22 +211,17 @@ export default function CreateBookingCar() {
           startTime,
           endDate,
           endTime,
-
-          // ถ้ามีการเลือกประเภทแล้ว ให้ส่งไปด้วย
           ...(selectedTypeCar
             ? {
                 typeCar: Number(selectedTypeCar),
               }
             : {}),
-
           _t: Date.now(),
         },
-
         withCredentials: true,
       });
 
       const cars = Array.isArray(response.data?.data) ? response.data.data : [];
-
       setAvailableCars(cars);
       setCarSearch('');
 
@@ -227,7 +232,6 @@ export default function CreateBookingCar() {
       }
     } catch (error) {
       console.error('Check available cars error:', error);
-
       setAvailableCars([]);
 
       if (axios.isAxiosError(error)) {
@@ -253,48 +257,33 @@ export default function CreateBookingCar() {
     try {
       const payload = {
         carCode: data.carCode,
-
         startDate: data.startDate,
         startTime: data.startTime,
         endDate: data.endDate,
         endTime: data.endTime,
-
         typeCar: Number(data.typeCar),
-
         levelStatus: data.levelStatus,
-
         subject: data.subject.trim(),
         destination: data.destination.trim(),
-
         description: data.description?.trim() || data.destination.trim(),
-
         countPeople: Number(data.countPeople),
-
         listPeople: data.listPeople?.trim() || null,
-
         telDep: data.telDep.trim(),
-
         phone: data.phone?.trim() || null,
-
         status: 'pending' as const,
       };
-
-      // console.log('PAYLOAD:', payload);
 
       const response = await api.post('/api/car-bookings', payload, {
         withCredentials: true,
       });
 
       toast.success(response.data?.message || 'บันทึกการจองรถเรียบร้อยแล้ว');
-
       router.push('/calendar');
       router.refresh();
     } catch (error) {
       console.error('Create booking error:', error);
 
       if (axios.isAxiosError(error)) {
-        console.error('API ERROR:', error.response?.data);
-
         toast.error(
           error.response?.data?.message || 'ไม่สามารถบันทึกการจองรถได้',
         );
@@ -304,459 +293,489 @@ export default function CreateBookingCar() {
     }
   };
 
-  return (
-    <div className="mx-auto w-full max-w-6xl">
-      {/* =====================================================
-        BACK
-    ===================================================== */}
-      <button
-        type="button"
-        onClick={() => router.push('/booking-cars')}
-        className="group mb-5 inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-600 shadow-sm transition-all hover:-translate-x-0.5 hover:border-blue-200 hover:text-blue-600 hover:shadow-md dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
-      >
-        <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
-        กลับหน้ารายการจองรถ
-      </button>
+  const urgencyLabel =
+    urgencyOptions.find((u) => u.value === selectedUrgency)?.label ?? 'ปกติ';
 
-      {/* =====================================================
-        MAIN CARD
-    ===================================================== */}
-      <div className="overflow-hidden rounded-[28px] border border-gray-200 bg-white shadow-xl shadow-gray-200/50 dark:border-gray-800 dark:bg-gray-900 dark:shadow-none">
-        {/* =====================================================
-          HERO
-      ===================================================== */}
-        <div className="bg-linear-to-r relative overflow-hidden from-blue-600 via-indigo-600 to-violet-600 px-6 py-7 text-white sm:px-8 md:px-10">
-          {/* Decorations */}
-          <div className="pointer-events-none absolute -right-14 -top-20 h-56 w-56 rounded-full bg-white/10" />
-          <div className="pointer-events-none absolute -bottom-20 right-1/3 h-40 w-40 rounded-full bg-cyan-300/10 blur-3xl" />
-          <div className="pointer-events-none absolute left-1/3 top-0 h-32 w-32 rounded-full bg-white/5 blur-2xl" />
+  return (
+    <div className="relative mx-auto w-full max-w-[1600px] space-y-5 pb-8">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-16 -z-10 mx-auto h-80 max-w-6xl rounded-full bg-gradient-to-r from-blue-500/[0.05] via-indigo-500/[0.05] to-violet-500/[0.05] blur-3xl"
+      />
+
+      {/* TOP HERO BANNER */}
+      <section className="border-border/80 bg-card relative overflow-hidden rounded-3xl border shadow-sm">
+        <div
+          aria-hidden="true"
+          className="h-1.5 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600"
+        />
+
+        <div className="relative flex flex-col gap-4 bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 px-5 py-6 text-white sm:flex-row sm:items-center sm:justify-between sm:px-7">
+          <div className="pointer-events-none absolute -right-14 -top-20 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
+          <div className="pointer-events-none absolute -bottom-20 left-1/3 h-44 w-44 rounded-full bg-violet-400/20 blur-2xl" />
 
           <div className="relative flex items-center gap-4">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-white/15 shadow-lg backdrop-blur-sm sm:h-16 sm:w-16">
-              <CarFront className="h-7 w-7 sm:h-8 sm:w-8" />
+            <div className="h-13 w-13 flex shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/15 shadow-lg ring-1 ring-inset ring-white/20 backdrop-blur-md sm:h-14 sm:w-14">
+              <CarFront className="h-7 w-7" aria-hidden="true" />
             </div>
 
             <div className="min-w-0">
-              <p className="text-xs font-medium text-blue-100 sm:text-sm">
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-blue-50 ring-1 ring-inset ring-white/25">
+                <Sparkles className="h-3 w-3" aria-hidden="true" />
                 Car Booking Management
-              </p>
+              </span>
 
-              <h1 className="mt-0.5 text-xl font-bold tracking-tight sm:text-2xl">
+              <h1 className="mt-1 text-xl font-extrabold tracking-tight sm:text-2xl">
                 จองรถราชการ
               </h1>
 
-              <p className="mt-1 text-xs text-blue-100 sm:text-sm">
-                เลือกช่วงเวลา ตรวจสอบรถว่าง และกรอกรายละเอียดการเดินทาง
+              <p className="mt-0.5 text-xs text-blue-100 sm:text-sm">
+                เลือกวันเวลา ตรวจสอบรถว่าง และกรอกรายละเอียดการเดินทาง
               </p>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => router.push('/calendar')}
+            className="bg-white/12 relative inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-white/25 px-4 text-xs font-bold text-white shadow-sm backdrop-blur transition-all hover:bg-white/20 sm:text-sm"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <span>กลับหน้าปฏิทิน</span>
+          </button>
         </div>
+      </section>
 
-        {/* =====================================================
-          FORM
-      ===================================================== */}
-        <form
-          onSubmit={handleSubmit(onSubmit)}
-          noValidate
-          className="bg-gray-50/30 p-4 sm:p-6 md:p-8 dark:bg-gray-950/20"
-        >
-          <div className="space-y-6">
-            {/* =================================================
-              STEP 1 : DATE / TIME
-          ================================================= */}
-            <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
-              {/* HEADER */}
-              <div className="bg-linear-to-r border-b border-gray-100 from-blue-50/70 via-white to-indigo-50/40 px-4 py-3 dark:border-gray-800 dark:from-blue-500/10 dark:via-gray-900 dark:to-indigo-500/5">
-                <div className="flex items-center gap-3">
-                  {/* STEP */}
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-xs font-bold text-white shadow-sm shadow-blue-500/20">
-                    1
-                  </div>
-                  <SectionTitle
-                    icon={<CalendarClock className="h-5 w-5" />}
-                    title="วันและเวลาการเดินทาง"
-                    description="เลือกวันเริ่ม เวลาเริ่ม วันที่กลับ และเวลาสิ้นสุด"
-                  />
-                </div>
-              </div>
+      {/* BENTO 2 COLUMNS: LEFT FORM STEPS (8 COLS) + RIGHT STICKY SUMMARY (4 COLS) */}
+      <form
+        onSubmit={handleSubmit(onSubmit)}
+        noValidate
+        className="grid grid-cols-1 gap-6 xl:grid-cols-12 xl:items-start"
+      >
+        {/* LEFT COLUMN */}
+        <div className="space-y-6 xl:col-span-8">
+          {/* STEP 1: DATE / TIME */}
+          <FormSection
+            step="1"
+            icon={<CalendarClock className="h-4 w-4" aria-hidden="true" />}
+            title="วันและเวลาการเดินทาง"
+            description="เลือกวันเริ่ม เวลาเริ่ม ถึงวันที่ และถึงเวลา เพื่อตรวจสอบรถที่ว่าง"
+            badgeClass="from-blue-600 to-indigo-600"
+          >
+            <BookingDateTimeRange
+              register={register}
+              errors={errors}
+              loadingCars={loadingCars}
+              canCheckAvailability={canCheckAvailability}
+              onCheckAvailability={checkAvailableCars}
+            />
+          </FormSection>
 
-              {/* CONTENT */}
-              <div className="p-4 sm:p-5">
-                <BookingDateTimeRange
-                  register={register}
-                  errors={errors}
-                  loadingCars={loadingCars}
-                  canCheckAvailability={canCheckAvailability}
-                  onCheckAvailability={checkAvailableCars}
-                />
-              </div>
-            </section>
+          {/* STEP 2: TYPE & AVAILABLE CAR */}
+          <FormSection
+            step="2"
+            icon={<FilePenLine className="h-4 w-4" aria-hidden="true" />}
+            title="ประเภทรถและเลือกรถที่ว่าง"
+            description="เลือกประเภทรถและรถที่ว่างในช่วงวันเวลาที่กำหนด"
+            badgeClass="from-indigo-600 to-violet-600"
+            extraBadge={
+              hasCheckedCars ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  ว่าง {availableCars.length.toLocaleString('th-TH')} คัน
+                </span>
+              ) : null
+            }
+          >
+            <FreeBookingCar
+              control={control}
+              errors={errors}
+              setValue={setValue}
+              typeCars={typeCars}
+              availableCars={availableCars}
+              filteredCars={filteredCars}
+              loadingCars={loadingCars}
+              hasCheckedCars={hasCheckedCars}
+              selectedCarCode={selectedCarCode}
+              carSearch={carSearch}
+              onCarSearchChange={setCarSearch}
+            />
+          </FormSection>
 
-            {/* =================================================
-              STEP 2 : CAR
-          ================================================= */}
-            <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
-              {/* HEADER */}
-              <div className="bg-linear-to-r border-b border-gray-100 from-indigo-50/70 via-white to-violet-50/40 px-4 py-3 dark:border-gray-800 dark:from-indigo-500/10 dark:via-gray-900 dark:to-violet-500/5">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-xs font-bold text-white shadow-sm shadow-indigo-500/20">
-                    2
-                  </div>
-                  <SectionTitle
-                    icon={<FilePenLine className="h-5 w-5" />}
-                    title="เลือกรถที่ต้องการ"
-                    description="เลือกประเภทรถและรถที่ว่างในช่วงเวลาที่กำหนด"
-                  />
+          {/* STEP 3: TRAVEL DETAILS */}
+          <FormSection
+            step="3"
+            icon={<Clock3 className="h-4 w-4" aria-hidden="true" />}
+            title="รายละเอียดการเดินทางและผู้ติดต่อ"
+            description="ระบุระดับความเร่งด่วน วัตถุประสงค์ สถานที่ปลายทาง และเบอร์ติดต่อ"
+            badgeClass="from-blue-600 via-indigo-600 to-violet-600"
+          >
+            <div className="space-y-5">
+              {/* URGENCY */}
+              <FormField
+                label="ความเร่งด่วน"
+                error={errors.levelStatus?.message}
+              >
+                <Controller
+                  name="levelStatus"
+                  control={control}
+                  render={({ field }) => (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      {urgencyOptions.map((option) => {
+                        const selected = field.value === option.value;
 
-                  {hasCheckedCars && (
-                    <div className="ml-auto hidden items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-600 sm:flex dark:bg-emerald-500/10 dark:text-emerald-300">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                      {availableCars.length} คัน
+                        return (
+                          <button
+                            key={option.value}
+                            type="button"
+                            onClick={() => field.onChange(option.value)}
+                            className={`relative min-h-20 rounded-2xl border p-3.5 text-left transition-all duration-150 ${
+                              selected
+                                ? `${option.className} shadow-xs ring-2 ring-blue-500/15`
+                                : 'border-border bg-background text-foreground hover:border-blue-500/40'
+                            }`}
+                          >
+                            {selected && (
+                              <span className="bg-background/80 shadow-2xs absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full">
+                                <Check className="h-3 w-3" aria-hidden="true" />
+                              </span>
+                            )}
+
+                            <p className="text-xs font-extrabold sm:text-sm">
+                              {option.label}
+                            </p>
+                            <p className="text-muted-foreground mt-1 pr-6 text-[11px] leading-relaxed">
+                              {option.description}
+                            </p>
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
-                </div>
-              </div>
-
-              {/* CONTENT */}
-              <div className="p-4 sm:p-5">
-                <FreeBookingCar
-                  control={control}
-                  errors={errors}
-                  setValue={setValue}
-                  typeCars={typeCars}
-                  availableCars={availableCars}
-                  filteredCars={filteredCars}
-                  loadingCars={loadingCars}
-                  hasCheckedCars={hasCheckedCars}
-                  selectedCarCode={selectedCarCode}
-                  carSearch={carSearch}
-                  onCarSearchChange={setCarSearch}
                 />
-              </div>
-            </section>
+              </FormField>
 
-            {/* =================================================
-              STEP 3 : TRAVEL DETAIL
-          ================================================= */}
-            <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
-              <div className="bg-linear-to-r border-b border-gray-100 from-sky-50/80 to-blue-50/40 px-5 py-4 dark:border-gray-800 dark:from-sky-500/10 dark:to-blue-500/5">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-600 text-sm font-bold text-white shadow-sm">
-                    3
-                  </div>
-
-                  <SectionTitle
-                    icon={<Clock3 className="h-5 w-5" />}
-                    title="รายละเอียดการเดินทาง"
-                    description="ระบุความเร่งด่วน วัตถุประสงค์ และสถานที่"
-                  />
-                </div>
-              </div>
-
-              <div className="p-5 sm:p-6">
-                {/* URGENCY */}
+              {/* SUBJECT & DESTINATION */}
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                 <FormField
-                  label="ความเร่งด่วน"
-                  error={errors.levelStatus?.message}
+                  label="จองใช้รถเพื่อ"
+                  error={errors.subject?.message}
+                >
+                  <textarea
+                    {...register('subject')}
+                    rows={4}
+                    placeholder="เช่น ไปราชการ ประชุมชี้แจง รับส่งเอกสาร หรือออกพื้นที่"
+                    className={getTextareaClass(Boolean(errors.subject))}
+                  />
+                </FormField>
+
+                <FormField
+                  label="สถานที่ไป"
+                  error={errors.destination?.message}
+                >
+                  <div className="relative">
+                    <MapPin
+                      className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-blue-600 dark:text-blue-400"
+                      aria-hidden="true"
+                    />
+                    <textarea
+                      {...register('destination')}
+                      rows={4}
+                      placeholder="ระบุสถานที่ หน่วยงาน หรือจังหวัดปลายทาง"
+                      className={`${getTextareaClass(
+                        Boolean(errors.destination),
+                      )} pl-10`}
+                    />
+                  </div>
+                </FormField>
+              </div>
+
+              {/* PHONES */}
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                <FormField
+                  label="เบอร์โทรศัพท์ภายใน"
+                  error={errors.telDep?.message}
+                >
+                  <div className="relative">
+                    <PhoneCall
+                      className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-600 dark:text-blue-400"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      {...register('telDep')}
+                      placeholder="เช่น 1234"
+                      autoComplete="off"
+                      className={getInputClass(Boolean(errors.telDep))}
+                    />
+                  </div>
+                </FormField>
+
+                <FormField
+                  label="เบอร์โทรศัพท์ส่วนตัว"
+                  error={errors.phone?.message}
+                >
+                  <div className="relative">
+                    <Smartphone
+                      className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-indigo-600 dark:text-indigo-400"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      value={formatPhoneNumber(watch('phone') || '')}
+                      onChange={(e) => {
+                        const value = e.target.value
+                          .replace(/\D/g, '')
+                          .slice(0, 10);
+
+                        setValue('phone', value, {
+                          shouldValidate: true,
+                          shouldDirty: true,
+                        });
+                      }}
+                      maxLength={12}
+                      placeholder="081-234-5678"
+                      autoComplete="tel"
+                      className={getInputClass(Boolean(errors.phone))}
+                    />
+                  </div>
+                </FormField>
+              </div>
+            </div>
+          </FormSection>
+
+          {/* STEP 4: PASSENGERS */}
+          <FormSection
+            step="4"
+            icon={<UsersRound className="h-4 w-4" aria-hidden="true" />}
+            title="ข้อมูลผู้โดยสาร"
+            description="ระบุจำนวนและรายชื่อผู้ร่วมเดินทาง"
+            badgeClass="from-indigo-600 to-violet-600"
+          >
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
+              <div className="md:col-span-4">
+                <FormField
+                  label="จำนวนผู้โดยสาร"
+                  error={errors.countPeople?.message}
                 >
                   <Controller
-                    name="levelStatus"
+                    name="countPeople"
                     control={control}
                     render={({ field }) => (
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        {urgencyOptions.map((option) => {
-                          const selected = field.value === option.value;
+                      <div className="border-border bg-background shadow-2xs flex h-11 items-center overflow-hidden rounded-xl border transition focus-within:border-blue-600 focus-within:ring-4 focus-within:ring-blue-500/10">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            field.onChange(Math.max(1, Number(field.value) - 1))
+                          }
+                          aria-label="ลดจำนวนผู้โดยสาร"
+                          className="text-muted-foreground hover:bg-muted flex h-full w-11 items-center justify-center transition hover:text-blue-600"
+                        >
+                          <Minus className="h-4 w-4" aria-hidden="true" />
+                        </button>
 
-                          return (
-                            <button
-                              key={option.value}
-                              type="button"
-                              onClick={() => field.onChange(option.value)}
-                              className={`min-h-22 relative rounded-2xl border p-4 text-left transition-all duration-200 ${
-                                selected
-                                  ? `${option.className} ring-current/15 -translate-y-0.5 shadow-sm ring-2`
-                                  : 'border-gray-200 bg-gray-50/60 text-gray-600 hover:-translate-y-0.5 hover:border-blue-300 hover:bg-white hover:shadow-sm dark:border-gray-700 dark:bg-gray-800/50 dark:text-gray-300'
-                              }`}
-                            >
-                              {selected && (
-                                <span className="bg-current/10 absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full">
-                                  <Check className="h-3.5 w-3.5" />
-                                </span>
-                              )}
+                        <input
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={field.value}
+                          onChange={(event) =>
+                            field.onChange(
+                              Math.max(
+                                1,
+                                Math.min(100, Number(event.target.value) || 1),
+                              ),
+                            )
+                          }
+                          className="border-border text-foreground h-full min-w-0 flex-1 border-x bg-transparent text-center text-sm font-extrabold tabular-nums outline-none"
+                        />
 
-                              <p className="text-sm font-semibold">
-                                {option.label}
-                              </p>
-
-                              <p className="mt-1 pr-6 text-xs leading-5 opacity-75">
-                                {option.description}
-                              </p>
-                            </button>
-                          );
-                        })}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            field.onChange(
+                              Math.min(100, Number(field.value) + 1),
+                            )
+                          }
+                          aria-label="เพิ่มจำนวนผู้โดยสาร"
+                          className="text-muted-foreground hover:bg-muted flex h-full w-11 items-center justify-center transition hover:text-blue-600"
+                        >
+                          <Plus className="h-4 w-4" aria-hidden="true" />
+                        </button>
                       </div>
                     )}
                   />
                 </FormField>
 
-                {/* SUBJECT / DESTINATION */}
-                <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
-                  <FormField
-                    label="จองใช้รถเพื่อ"
-                    error={errors.subject?.message}
-                  >
-                    <textarea
-                      {...register('subject')}
-                      rows={4}
-                      placeholder="เช่น ไปประชุม รับส่งเอกสาร หรือออกพื้นที่"
-                      className={getTextareaClass(Boolean(errors.subject))}
-                    />
-                  </FormField>
-
-                  <FormField
-                    label="สถานที่ไป"
-                    error={errors.destination?.message}
-                  >
-                    <div className="relative">
-                      <MapPin className="pointer-events-none absolute left-4 top-4 h-5 w-5 text-blue-500" />
-
-                      <textarea
-                        {...register('destination')}
-                        rows={4}
-                        placeholder="ระบุสถานที่หรือจังหวัดปลายทาง"
-                        className={`${getTextareaClass(
-                          Boolean(errors.destination),
-                        )} pl-11`}
-                      />
-                    </div>
-                  </FormField>
-                </div>
-
-                {/* PHONE */}
-                <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-2">
-                  <FormField
-                    label="เบอร์โทรศัพท์ภายใน"
-                    error={errors.telDep?.message}
-                  >
-                    <div className="relative">
-                      <PhoneCall className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-blue-500" />
-
-                      <input
-                        type="number"
-                        {...register('telDep')}
-                        placeholder="เช่น 1234"
-                        autoComplete="off"
-                        className={`h-12 w-full rounded-xl border bg-white pl-12 pr-4 text-sm text-gray-800 shadow-sm outline-none transition-all focus:ring-4 dark:bg-gray-900 dark:text-white ${
-                          errors.telDep
-                            ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10'
-                            : 'border-gray-200 hover:border-gray-300 focus:border-blue-500 focus:ring-blue-500/10 dark:border-gray-700'
-                        }`}
-                      />
-                    </div>
-                  </FormField>
-
-                  <FormField
-                    label="เบอร์โทรศัพท์ส่วนตัว"
-                    error={errors.phone?.message}
-                  >
-                    <div className="relative">
-                      <Smartphone className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-indigo-500" />
-
-                      <input
-                        type="tel"
-                        inputMode="numeric"
-                        value={formatPhoneNumber(watch('phone') || '')}
-                        onChange={(e) => {
-                          const value = e.target.value
-                            .replace(/\D/g, '')
-                            .slice(0, 10);
-
-                          setValue('phone', value, {
-                            shouldValidate: true,
-                            shouldDirty: true,
-                          });
-                        }}
-                        maxLength={12}
-                        placeholder="081-234-5678"
-                        autoComplete="tel"
-                        className={`h-12 w-full rounded-xl border bg-white pl-12 pr-4 text-sm text-gray-800 shadow-sm outline-none transition-all focus:ring-4 dark:bg-gray-900 dark:text-white ${
-                          errors.phone
-                            ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10'
-                            : 'border-gray-200 hover:border-gray-300 focus:border-blue-500 focus:ring-blue-500/10 dark:border-gray-700'
-                        }`}
-                      />
-                    </div>
-                  </FormField>
-                </div>
-              </div>
-            </section>
-
-            {/* =================================================
-              STEP 4 : PASSENGERS
-          ================================================= */}
-            <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
-              <div className="bg-linear-to-r border-b border-gray-100 from-violet-50/80 to-purple-50/40 px-5 py-4 dark:border-gray-800 dark:from-violet-500/10 dark:to-purple-500/5">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-600 text-sm font-bold text-white shadow-sm">
-                    4
-                  </div>
-
-                  <SectionTitle
-                    icon={<UsersRound className="h-5 w-5" />}
-                    title="ข้อมูลผู้โดยสาร"
-                    description="ระบุจำนวนและรายชื่อผู้ร่วมเดินทาง"
+                <div className="mt-3 flex items-center gap-2 rounded-xl border border-blue-500/20 bg-gradient-to-r from-blue-500/10 to-indigo-500/10 px-3.5 py-2.5 text-xs">
+                  <UsersRound
+                    className="h-4 w-4 text-blue-600 dark:text-blue-400"
+                    aria-hidden="true"
                   />
+                  <span className="text-muted-foreground font-medium">
+                    ผู้โดยสารทั้งหมด
+                  </span>
+                  <span className="ml-auto font-extrabold tabular-nums text-blue-700 dark:text-blue-300">
+                    {passengerCount} คน
+                  </span>
                 </div>
               </div>
 
-              <div className="p-5 sm:p-6">
-                <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
-                  {/* COUNT */}
-                  <div className="md:col-span-4">
-                    <FormField
-                      label="จำนวนผู้โดยสาร"
-                      error={errors.countPeople?.message}
-                    >
-                      <Controller
-                        name="countPeople"
-                        control={control}
-                        render={({ field }) => (
-                          <div className="flex h-12 items-center overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm transition focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-500/10 dark:border-gray-700 dark:bg-gray-900">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                field.onChange(
-                                  Math.max(1, Number(field.value) - 1),
-                                )
-                              }
-                              className="flex h-full w-12 items-center justify-center text-gray-500 transition hover:bg-gray-100 hover:text-blue-600 dark:hover:bg-white/5"
-                            >
-                              <Minus className="h-4 w-4" />
-                            </button>
-
-                            <input
-                              type="number"
-                              min={1}
-                              max={100}
-                              value={field.value}
-                              onChange={(event) =>
-                                field.onChange(
-                                  Math.max(
-                                    1,
-                                    Math.min(
-                                      100,
-                                      Number(event.target.value) || 1,
-                                    ),
-                                  ),
-                                )
-                              }
-                              className="h-full min-w-0 flex-1 border-x border-gray-200 bg-transparent text-center text-base font-bold text-gray-900 outline-none dark:border-gray-700 dark:text-white"
-                            />
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                field.onChange(
-                                  Math.min(100, Number(field.value) + 1),
-                                )
-                              }
-                              className="flex h-full w-12 items-center justify-center text-gray-500 transition hover:bg-gray-100 hover:text-blue-600 dark:hover:bg-white/5"
-                            >
-                              <Plus className="h-4 w-4" />
-                            </button>
-                          </div>
-                        )}
-                      />
-                    </FormField>
-
-                    <div className="mt-3 flex items-center gap-2 rounded-xl bg-blue-50 px-3 py-2 text-xs text-blue-600 dark:bg-blue-500/10 dark:text-blue-300">
-                      <UsersRound className="h-4 w-4" />
-
-                      <span>ผู้โดยสารทั้งหมด</span>
-
-                      <span className="ml-auto font-bold">
-                        {passengerCount} คน
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* LIST */}
-                  <div className="md:col-span-8">
-                    <FormField
-                      label="รายชื่อผู้โดยสาร"
-                      error={errors.listPeople?.message}
-                    >
-                      <textarea
-                        {...register('listPeople')}
-                        rows={5}
-                        placeholder={`กรอกรายชื่อผู้โดยสาร คนละ 1 บรรทัด\nตัวอย่าง\nนายทดสอบ ระบบ\nนางสาวทดลอง โปรแกรม`}
-                        className={getTextareaClass(Boolean(errors.listPeople))}
-                      />
-                    </FormField>
-                  </div>
-                </div>
+              <div className="md:col-span-8">
+                <FormField
+                  label="รายชื่อผู้โดยสาร"
+                  error={errors.listPeople?.message}
+                >
+                  <textarea
+                    {...register('listPeople')}
+                    rows={4}
+                    placeholder={`กรอกรายชื่อผู้โดยสาร คนละ 1 บรรทัด\nตัวอย่าง:\nนายสมชาย ใจดี\nนางสาวสมหญิง รักงาน`}
+                    className={getTextareaClass(Boolean(errors.listPeople))}
+                  />
+                </FormField>
               </div>
-            </section>
-          </div>
+            </div>
+          </FormSection>
+        </div>
 
-          {/* =====================================================
-            ACTION
-        ===================================================== */}
-          <div className="mt-8 flex flex-col-reverse gap-3 border-t border-gray-200 pt-6 sm:flex-row sm:items-center sm:justify-end dark:border-gray-800">
-            <button
-              type="button"
-              onClick={() => router.push('/booking-cars')}
-              disabled={isSubmitting}
-              className="inline-flex h-12 w-full items-center justify-center rounded-xl border border-gray-200 bg-white px-6 text-sm font-semibold text-gray-600 shadow-sm transition hover:border-gray-300 hover:bg-gray-50 disabled:opacity-50 sm:w-auto dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800"
-            >
-              ยกเลิก
-            </button>
+        {/* RIGHT STICKY SUMMARY + SUBMIT */}
+        <aside className="space-y-5 xl:sticky xl:top-24 xl:col-span-4">
+          <div className="border-border/80 bg-card overflow-hidden rounded-3xl border shadow-sm">
+            <div className="h-1.5 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600" />
 
-            <button
-              type="submit"
-              disabled={isSubmitting || loadingCars}
-              className="bg-linear-to-r inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl from-blue-600 to-indigo-600 px-7 text-sm font-semibold text-white shadow-lg shadow-blue-500/20 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-blue-500/25 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 sm:w-auto"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-5 w-5 animate-spin" />
-                  กำลังบันทึก...
-                </>
-              ) : (
-                <>
-                  <Save className="h-5 w-5" />
-                  ยืนยันการจองรถ
-                </>
-              )}
-            </button>
+            <div className="p-5 sm:p-6">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <span className="text-foreground inline-flex items-center gap-1.5 text-xs font-extrabold sm:text-sm">
+                  <ReceiptText
+                    className="h-4 w-4 text-blue-600 dark:text-blue-400"
+                    aria-hidden="true"
+                  />
+                  สรุปรายการจองรถ
+                </span>
+
+                <span className="inline-flex items-center gap-1 rounded-full bg-blue-500/15 px-2.5 py-0.5 text-[10px] font-bold text-blue-800 dark:text-blue-200">
+                  <BadgeCheck className="h-3 w-3" aria-hidden="true" />
+                  {urgencyLabel}
+                </span>
+              </div>
+
+              <div className="border-border/70 bg-muted/20 space-y-2.5 rounded-2xl border p-4 text-xs">
+                <SummaryRow
+                  label="วันเริ่ม - เวลา"
+                  value={
+                    startDate ? `${startDate} ${startTime || '--:--'}` : '-'
+                  }
+                />
+                <SummaryRow
+                  label="ถึงวันที่ - เวลา"
+                  value={endDate ? `${endDate} ${endTime || '--:--'}` : '-'}
+                />
+                <SummaryRow label="ประเภทรถ" value={selectedTypeName} />
+                <SummaryRow
+                  label="รถที่เลือก"
+                  value={
+                    selectedCarObj
+                      ? `${selectedCarObj.carCode} (${selectedCarObj.licensePlate || '-'})`
+                      : selectedCarCode || 'ยังไม่ได้เลือกรถ'
+                  }
+                  highlight={Boolean(selectedCarCode)}
+                />
+                <SummaryRow
+                  label="ปลายทาง"
+                  value={destination?.trim() || '-'}
+                />
+                <SummaryRow
+                  label="ผู้โดยสาร"
+                  value={`${passengerCount || 1} คน`}
+                />
+              </div>
+
+              <div className="mt-5 flex flex-col gap-2.5">
+                <button
+                  type="submit"
+                  disabled={isSubmitting || loadingCars}
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 px-6 text-sm font-bold text-white shadow-md shadow-blue-600/25 ring-1 ring-inset ring-white/20 transition-all hover:-translate-y-0.5 hover:from-blue-700 hover:via-indigo-700 hover:to-violet-700 hover:shadow-lg disabled:pointer-events-none disabled:opacity-60"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <LoaderCircle
+                        className="h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
+                      <span>กำลังบันทึกการจอง...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save className="h-4 w-4" aria-hidden="true" />
+                      <span>ยืนยันการจองรถ</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => router.push('/booking-cars')}
+                  disabled={isSubmitting}
+                  className="border-border bg-background text-muted-foreground hover:bg-muted shadow-2xs inline-flex h-10 w-full items-center justify-center rounded-xl border px-5 text-xs font-semibold transition disabled:opacity-50"
+                >
+                  ยกเลิก
+                </button>
+              </div>
+            </div>
           </div>
-        </form>
-      </div>
+        </aside>
+      </form>
     </div>
   );
 }
 
-function SectionTitle({
+function FormSection({
+  step,
   icon,
   title,
   description,
+  badgeClass,
+  extraBadge,
+  children,
 }: {
-  icon: React.ReactNode;
+  step: string;
+  icon: ReactNode;
   title: string;
   description: string;
+  badgeClass: string;
+  extraBadge?: ReactNode;
+  children: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-2.5">
-      <div className="text-blue-600 dark:text-blue-300">{icon}</div>
+    <section className="border-border/80 bg-card overflow-hidden rounded-3xl border shadow-sm">
+      <div className="border-border/70 flex items-center justify-between gap-3 border-b bg-gradient-to-r from-blue-500/[0.06] via-indigo-500/[0.03] to-transparent px-5 py-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <div
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${badgeClass} text-xs font-extrabold text-white shadow-sm`}
+          >
+            {step}
+          </div>
 
-      <div className="min-w-0">
-        <h2 className="font-semibold text-gray-900 dark:text-white">{title}</h2>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-blue-700 dark:text-blue-300">{icon}</span>
+              <h2 className="text-foreground truncate text-sm font-extrabold sm:text-base">
+                {title}
+              </h2>
+            </div>
+            <p className="text-muted-foreground mt-0.5 truncate text-xs">
+              {description}
+            </p>
+          </div>
+        </div>
 
-        <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-          {description}
-        </p>
+        {extraBadge && <div className="shrink-0">{extraBadge}</div>}
       </div>
-    </div>
+
+      <div className="p-5 sm:p-6">{children}</div>
+    </section>
   );
 }
 
@@ -767,30 +786,67 @@ function FormField({
 }: {
   label: string;
   error?: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
     <div>
-      <label className="mb-2 block text-sm font-semibold text-gray-700 dark:text-gray-200">
-        {label}
-      </label>
-
+      {label && (
+        <label className="text-foreground mb-1.5 block text-xs font-semibold">
+          {label}
+        </label>
+      )}
       {children}
-
-      {error && <p className="text-error-500 mt-1.5 text-xs">{error}</p>}
+      {error && (
+        <p className="mt-1.5 text-xs font-medium text-rose-500">{error}</p>
+      )}
     </div>
   );
 }
 
+function SummaryRow({
+  label,
+  value,
+  highlight = false,
+}: {
+  label: string;
+  value: string;
+  highlight?: boolean;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-muted-foreground shrink-0 font-medium">
+        {label}
+      </span>
+      <span
+        title={value}
+        className={`min-w-0 truncate text-right font-bold tabular-nums ${
+          highlight ? 'text-blue-700 dark:text-blue-300' : 'text-foreground'
+        }`}
+      >
+        {value}
+      </span>
+    </div>
+  );
+}
+
+function getInputClass(hasError: boolean) {
+  return [
+    'h-11 w-full rounded-xl border bg-background pl-10 pr-4',
+    'text-xs font-medium text-foreground shadow-2xs outline-none sm:text-sm',
+    'transition-all duration-150 placeholder:text-muted-foreground',
+    hasError
+      ? 'border-rose-500 focus:border-rose-500 focus:ring-4 focus:ring-rose-500/10'
+      : 'border-border hover:border-blue-500/40 focus:border-blue-600 focus:ring-4 focus:ring-blue-500/10',
+  ].join(' ');
+}
+
 function getTextareaClass(hasError: boolean) {
   return [
-    'w-full resize-none rounded-xl border bg-white px-4 py-3',
-    'text-sm leading-6 text-gray-800 shadow-sm outline-none',
-    'transition-all duration-200',
-    'placeholder:text-gray-400',
-    'dark:bg-gray-900 dark:text-white',
+    'w-full resize-none rounded-xl border bg-background px-4 py-3',
+    'text-xs font-medium leading-relaxed text-foreground shadow-2xs outline-none sm:text-sm',
+    'transition-all duration-150 placeholder:text-muted-foreground',
     hasError
-      ? 'border-red-400 focus:border-red-500 focus:ring-4 focus:ring-red-500/10'
-      : 'border-gray-200 hover:border-gray-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-gray-700',
+      ? 'border-rose-500 focus:border-rose-500 focus:ring-4 focus:ring-rose-500/10'
+      : 'border-border hover:border-blue-500/40 focus:border-blue-600 focus:ring-4 focus:ring-blue-500/10',
   ].join(' ');
 }

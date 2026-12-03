@@ -7,21 +7,23 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-
+import axios from 'axios';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
-
 import {
+  BellDot,
   CalendarDays,
   CarFront,
   ChevronDown,
   FileCog,
   FilePenLine,
   LayoutDashboard,
+  LoaderCircle,
   MoreHorizontal,
   UsersRound,
 } from 'lucide-react';
+import { toast } from 'react-toastify';
 
 import { useSidebar } from '@/context/SidebarContext';
 import api from '@/lib/axios';
@@ -55,6 +57,7 @@ type NavItem = {
   name: string;
   icon: ReactNode;
   path?: string;
+  action?: 'testLine';
   subItems?: SubNavItem[];
   roles: StatusLevel[];
 };
@@ -66,13 +69,13 @@ type OpenSubmenu = {
 
 const navItems: NavItem[] = [
   {
-    icon: <CalendarDays className="h-[19px] w-[19px]" />,
+    icon: <CalendarDays className="h-[19px] w-[19px]" aria-hidden="true" />,
     name: 'ปฏิทินใช้รถ',
     path: '/calendar',
     roles: ['admin', 'member', 'user'],
   },
   {
-    icon: <CarFront className="h-[19px] w-[19px]" />,
+    icon: <CarFront className="h-[19px] w-[19px]" aria-hidden="true" />,
     name: 'จองรถ',
     path: '/bookingCar',
     roles: ['admin', 'member', 'user'],
@@ -81,13 +84,13 @@ const navItems: NavItem[] = [
 
 const othersItems: NavItem[] = [
   {
-    icon: <LayoutDashboard className="h-[19px] w-[19px]" />,
+    icon: <LayoutDashboard className="h-[19px] w-[19px]" aria-hidden="true" />,
     name: 'Dashboard',
     path: '/dashboard',
     roles: ['admin', 'member'],
   },
   {
-    icon: <FilePenLine className="h-[19px] w-[19px]" />,
+    icon: <FilePenLine className="h-[19px] w-[19px]" aria-hidden="true" />,
     name: 'จัดการจองรถ',
     subItems: [
       {
@@ -98,7 +101,7 @@ const othersItems: NavItem[] = [
     roles: ['admin', 'member'],
   },
   {
-    icon: <FileCog className="h-[19px] w-[19px]" />,
+    icon: <FileCog className="h-[19px] w-[19px]" aria-hidden="true" />,
     name: 'การใช้ยานพาหนะ',
     subItems: [
       {
@@ -117,7 +120,7 @@ const othersItems: NavItem[] = [
     roles: ['admin', 'member'],
   },
   {
-    icon: <UsersRound className="h-[19px] w-[19px]" />,
+    icon: <UsersRound className="h-[19px] w-[19px]" aria-hidden="true" />,
     name: 'จัดการสมาชิก',
     subItems: [
       {
@@ -132,7 +135,7 @@ const othersItems: NavItem[] = [
     roles: ['admin'],
   },
   {
-    icon: <CarFront className="h-[19px] w-[19px]" />,
+    icon: <CarFront className="h-[19px] w-[19px]" aria-hidden="true" />,
     name: 'ยานพาหนะทั้งหมด',
     subItems: [
       {
@@ -154,9 +157,16 @@ const othersItems: NavItem[] = [
     ],
     roles: ['admin', 'member'],
   },
+  {
+    icon: <BellDot className="h-[19px] w-[19px]" aria-hidden="true" />,
+    name: 'ทดสอบ Line',
+    action: 'testLine',
+    roles: ['admin', 'member'],
+  },
 ];
 
 const basePath = (process.env.NEXT_PUBLIC_BASE_PATH ?? '').replace(/\/$/, '');
+
 function normalizePath(path: string): string {
   let normalized = path.replace(/\/+$/, '') || '/';
 
@@ -171,15 +181,14 @@ function normalizePath(path: string): string {
 }
 
 export default function AppSidebar() {
-  const { isExpanded, isMobileOpen, isHovered } = useSidebar();
-
+  const { isExpanded, isMobileOpen, isHovered, toggleMobileSidebar } =
+    useSidebar();
   const pathname = usePathname();
 
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
-
   const [isLoadingUser, setIsLoadingUser] = useState(true);
-
   const [openSubmenu, setOpenSubmenu] = useState<OpenSubmenu>(null);
+  const [testingLine, setTestingLine] = useState(false);
 
   const showLabels = isExpanded || isHovered || isMobileOpen;
 
@@ -188,37 +197,29 @@ export default function AppSidebar() {
       const currentPath = normalizePath(pathname);
       const targetPath = normalizePath(path);
 
-      // ต้องตรงกับ URL เมนูโดยตรง
       if (currentPath === targetPath) {
         return true;
       }
 
-      // หน้า /cars เป็นหน้าจัดการรถเท่านั้น
-      // ไม่ให้ Active พร้อม /cars/type หรือ /cars/car-brand
       if (targetPath === '/cars') {
         return false;
       }
 
-      // หน้า /users เป็นหน้าจัดการสมาชิกทั่วไปเท่านั้น
-      // ไม่ให้ Active พร้อม /users/user-car
       if (targetPath === '/users') {
         return false;
       }
 
-      // เมนูอื่นรองรับหน้าลูก เช่น /cars/type/edit/1
       return targetPath !== '/' && currentPath.startsWith(`${targetPath}/`);
     },
     [pathname],
   );
 
-  // โหลดข้อมูลผู้ใช้
   useEffect(() => {
     let mounted = true;
 
     async function fetchCurrentUser() {
       try {
         const response = await api.get<ProfileApiResponse>('/api/auth/profile');
-
         const data = response.data;
         const user = data.data ?? data.user ?? data;
 
@@ -243,7 +244,6 @@ export default function AppSidebar() {
         }
       } catch (error) {
         console.error('โหลดข้อมูลผู้ใช้งานไม่สำเร็จ:', error);
-
         if (mounted) {
           setCurrentUser(null);
         }
@@ -263,7 +263,6 @@ export default function AppSidebar() {
 
   const visibleNavItems = useMemo(() => {
     if (!currentUser) return [];
-
     return navItems.filter((item) =>
       item.roles.includes(currentUser.statusLevel),
     );
@@ -271,7 +270,6 @@ export default function AppSidebar() {
 
   const visibleOthersItems = useMemo(() => {
     if (!currentUser) return [];
-
     return othersItems.filter((item) =>
       item.roles.includes(currentUser.statusLevel),
     );
@@ -281,7 +279,6 @@ export default function AppSidebar() {
     currentUser?.statusLevel === 'admin' ||
     currentUser?.statusLevel === 'member';
 
-  // เปิดเมนูย่อยตาม URL ปัจจุบัน
   useEffect(() => {
     const groups: {
       type: MenuType;
@@ -313,9 +310,37 @@ export default function AppSidebar() {
       if (previous?.type === type && previous.index === index) {
         return null;
       }
-
       return { type, index };
     });
+  };
+
+  const handleLinkClick = () => {
+    if (isMobileOpen) {
+      toggleMobileSidebar();
+    }
+  };
+
+  const handleTestLineNotify = async () => {
+    if (testingLine) return;
+
+    try {
+      setTestingLine(true);
+      const response = await api.post('/api/notify/test');
+
+      toast.success(
+        response.data?.message || 'ส่งข้อความทดสอบเข้ากลุ่ม LINE เรียบร้อยแล้ว',
+      );
+    } catch (error) {
+      if (axios.isAxiosError(error)) {
+        toast.error(
+          error.response?.data?.message || 'ส่งข้อความทดสอบไม่สำเร็จ',
+        );
+      } else {
+        toast.error('เกิดข้อผิดพลาดในการเชื่อมต่อ MOPH Notify');
+      }
+    } finally {
+      setTestingLine(false);
+    }
   };
 
   const renderMenuItems = (items: NavItem[], menuType: MenuType) => (
@@ -330,21 +355,21 @@ export default function AppSidebar() {
         const active = nav.path ? isActive(nav.path) : hasActiveChild;
 
         const itemClass = `
-          group flex min-h-[42px] w-full
+          group relative flex min-h-[42px] w-full
           items-center gap-3 rounded-xl
           px-3 py-2.5 text-left
-          text-[12px] font-medium
-          transition-colors duration-200
+          text-xs font-semibold
+          transition-all duration-150
           ${
             active || isOpen
-              ? 'bg-blue-500/10 font-semibold text-blue-600 dark:text-blue-400'
-              : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+              ? 'bg-gradient-to-r from-blue-500/15 via-indigo-500/10 to-violet-500/10 text-blue-700 shadow-2xs dark:text-blue-200'
+              : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
           }
           ${!showLabels ? 'justify-center px-2' : 'justify-start'}
         `;
 
         const iconClass = `
-          flex h-5 w-5 shrink-0 items-center justify-center
+          flex h-5 w-5 shrink-0 items-center justify-center transition-colors
           ${
             active || isOpen
               ? 'text-blue-600 dark:text-blue-400'
@@ -362,6 +387,13 @@ export default function AppSidebar() {
                 title={!showLabels ? nav.name : undefined}
                 aria-expanded={isOpen}
               >
+                {active && showLabels && (
+                  <span
+                    aria-hidden="true"
+                    className="h-5 w-1 shrink-0 rounded-full bg-gradient-to-b from-blue-600 via-indigo-600 to-violet-600"
+                  />
+                )}
+
                 <span className={iconClass}>{nav.icon}</span>
 
                 {showLabels && (
@@ -370,9 +402,43 @@ export default function AppSidebar() {
 
                     <ChevronDown
                       className={`h-4 w-4 shrink-0 transition-transform duration-200 ${
-                        isOpen ? 'rotate-180' : ''
+                        isOpen
+                          ? 'rotate-180 text-blue-600 dark:text-blue-400'
+                          : ''
                       }`}
+                      aria-hidden="true"
                     />
+                  </>
+                )}
+              </button>
+            ) : nav.action === 'testLine' ? (
+              <button
+                type="button"
+                onClick={() => void handleTestLineNotify()}
+                disabled={testingLine}
+                className={`${itemClass} disabled:pointer-events-none disabled:opacity-60`}
+                title={!showLabels ? nav.name : undefined}
+              >
+                <span className={iconClass}>
+                  {testingLine ? (
+                    <LoaderCircle
+                      className="h-[19px] w-[19px] animate-spin text-emerald-600"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    nav.icon
+                  )}
+                </span>
+
+                {showLabels && (
+                  <>
+                    <span className="min-w-0 flex-1 truncate">
+                      {testingLine ? 'กำลังส่งทดสอบ...' : nav.name}
+                    </span>
+
+                    <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                      TEST
+                    </span>
                   </>
                 )}
               </button>
@@ -380,10 +446,18 @@ export default function AppSidebar() {
               nav.path && (
                 <Link
                   href={nav.path}
+                  onClick={handleLinkClick}
                   className={itemClass}
                   title={!showLabels ? nav.name : undefined}
                   aria-current={active ? 'page' : undefined}
                 >
+                  {active && showLabels && (
+                    <span
+                      aria-hidden="true"
+                      className="h-5 w-1 shrink-0 rounded-full bg-gradient-to-b from-blue-600 via-indigo-600 to-violet-600"
+                    />
+                  )}
+
                   <span className={iconClass}>{nav.icon}</span>
 
                   {showLabels && (
@@ -403,7 +477,7 @@ export default function AppSidebar() {
                 }`}
               >
                 <div className="min-h-0 overflow-hidden">
-                  <ul className="border-border ml-5 mt-1 space-y-0.5 border-l pl-3">
+                  <ul className="ml-5 mt-1 space-y-0.5 border-l-2 border-indigo-500/25 pl-3">
                     {nav.subItems.map((subItem) => {
                       const subActive = isActive(subItem.path);
 
@@ -411,17 +485,18 @@ export default function AppSidebar() {
                         <li key={subItem.path}>
                           <Link
                             href={subItem.path}
+                            onClick={handleLinkClick}
                             aria-current={subActive ? 'page' : undefined}
-                            className={`flex min-h-9 items-center gap-2 rounded-lg px-3 py-2 text-[12px] font-medium transition-colors duration-200 ${
+                            className={`flex min-h-9 items-center gap-2 rounded-lg px-3 py-2 text-xs transition-all duration-150 ${
                               subActive
-                                ? 'bg-blue-500/10 font-semibold text-blue-600 dark:text-blue-400'
-                                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                            } `}
+                                ? 'bg-gradient-to-r from-blue-500/15 to-indigo-500/10 font-bold text-blue-700 dark:text-blue-200'
+                                : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground font-medium'
+                            }`}
                           >
                             <span
                               className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                                 subActive
-                                  ? 'bg-blue-500'
+                                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600'
                                   : 'bg-muted-foreground/40'
                               }`}
                             />
@@ -431,13 +506,13 @@ export default function AppSidebar() {
                             </span>
 
                             {subItem.new && (
-                              <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-bold text-emerald-600">
+                              <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700 dark:text-emerald-300">
                                 NEW
                               </span>
                             )}
 
                             {subItem.pro && (
-                              <span className="rounded bg-blue-500/10 px-1.5 py-0.5 text-[9px] font-bold text-blue-600">
+                              <span className="rounded bg-blue-500/15 px-1.5 py-0.5 text-[9px] font-bold text-blue-700 dark:text-blue-300">
                                 PRO
                               </span>
                             )}
@@ -457,20 +532,27 @@ export default function AppSidebar() {
 
   return (
     <aside
-      className={`border-border bg-card text-foreground fixed inset-y-0 left-0 z-50 flex h-dvh flex-col border-r shadow-sm transition-[width,transform] duration-300 ease-in-out ${
+      className={`border-border/80 bg-card text-foreground fixed inset-y-0 left-0 z-50 flex h-dvh flex-col border-r shadow-sm transition-[width,transform] duration-300 ease-in-out ${
         isMobileOpen
-          ? 'w-[min(240px,calc(100vw-16px))] translate-x-0'
-          : 'w-[min(240px,calc(100vw-16px))] -translate-x-full'
-      } lg:translate-x-0 ${isExpanded || isHovered ? 'lg:w-60' : 'lg:w-19'} `}
+          ? 'w-[min(248px,calc(100vw-16px))] translate-x-0'
+          : 'w-[min(248px,calc(100vw-16px))] -translate-x-full'
+      } lg:translate-x-0 ${isExpanded || isHovered ? 'lg:w-60' : 'lg:w-19'}`}
     >
-      {/* LOGO */}
+      {/* TOP ACCENT LINE */}
       <div
-        className={`border-border h-17 flex shrink-0 items-center border-b ${
+        aria-hidden="true"
+        className="h-0.5 w-full shrink-0 bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600"
+      />
+
+      {/* LOGO HEADER */}
+      <div
+        className={`border-border/80 h-17 flex shrink-0 items-center border-b bg-gradient-to-r from-blue-500/[0.05] via-indigo-500/[0.02] to-transparent ${
           showLabels ? 'justify-start px-4' : 'justify-center px-2'
-        } `}
+        }`}
       >
         <Link
           href="/"
+          onClick={handleLinkClick}
           className={`flex min-w-0 items-center ${
             showLabels ? 'justify-start' : 'justify-center'
           }`}
@@ -484,7 +566,7 @@ export default function AppSidebar() {
                 width={150}
                 height={40}
                 priority
-                className="max-w-48.75 h-8 w-auto object-contain dark:hidden"
+                className="h-8 w-auto max-w-48 object-contain dark:hidden"
               />
 
               <Image
@@ -493,7 +575,7 @@ export default function AppSidebar() {
                 width={150}
                 height={40}
                 priority
-                className="max-w-48.75 hidden h-8 w-auto object-contain dark:block"
+                className="hidden h-8 w-auto max-w-48 object-contain dark:block"
               />
             </>
           ) : (
@@ -513,28 +595,26 @@ export default function AppSidebar() {
       <div
         className={`sidebar-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-4 ${
           showLabels ? 'px-3' : 'px-2'
-        } `}
+        }`}
       >
         <nav className="space-y-6 pb-4">
           <div>
             <MenuHeading label="MENU" showLabels={showLabels} />
-
             {!isLoadingUser && renderMenuItems(visibleNavItems, 'main')}
           </div>
 
           {!isLoadingUser && canViewAdminMenu && (
             <div>
               <MenuHeading label="ADMIN" showLabels={showLabels} />
-
               {renderMenuItems(visibleOthersItems, 'others')}
             </div>
           )}
         </nav>
       </div>
 
-      {/* USER PROFILE */}
+      {/* USER PROFILE WIDGET */}
       {showLabels && (
-        <div className="border-border bg-card shrink-0 border-t p-3">
+        <div className="border-border/80 bg-card shrink-0 border-t p-3">
           <SidebarWidget />
         </div>
       )}
@@ -551,16 +631,19 @@ function MenuHeading({
 }) {
   return (
     <div
-      className={`mb-3 flex h-5 items-center ${
+      className={`mb-2.5 flex h-5 items-center ${
         showLabels ? 'justify-start px-3' : 'justify-center'
       }`}
     >
       {showLabels ? (
-        <span className="text-muted-foreground/70 text-[10px] font-bold tracking-[0.12em]">
+        <span className="bg-gradient-to-r from-blue-700 via-indigo-700 to-violet-700 bg-clip-text text-[10px] font-extrabold tracking-[0.14em] text-transparent dark:from-blue-300 dark:via-indigo-300 dark:to-violet-300">
           {label}
         </span>
       ) : (
-        <MoreHorizontal className="text-muted-foreground/60 h-5 w-5" />
+        <MoreHorizontal
+          className="text-muted-foreground/60 h-5 w-5"
+          aria-hidden="true"
+        />
       )}
     </div>
   );
