@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 
 import { db } from '@/db';
-import { users } from '@/db/schema';
+import { departments, users } from '@/db/schema';
 import { verifyAuthToken } from '@/lib/auth';
 import { sendMophCarBookingNotify } from '@/lib/mophNotify';
 
@@ -33,8 +33,10 @@ export async function POST(req: NextRequest) {
         firstName: users.first_name,
         lastName: users.last_name,
         statusLevel: users.statusLevel,
+        departmentName: departments.dep_name,
       })
       .from(users)
+      .leftJoin(departments, eq(users.dep_id, departments.dep_id))
       .where(eq(users.id, Number(auth.userId)))
       .limit(1);
 
@@ -62,8 +64,12 @@ export async function POST(req: NextRequest) {
       currentUser.userCode ||
       'ผู้ดูแลระบบ';
 
+    const departmentName =
+      currentUser.departmentName?.trim() || 'กลุ่มงานบริหารทั่วไป (ทดสอบระบบ)';
+
     const result = await sendMophCarBookingNotify({
       bookerName: `${testerName} (ทดสอบระบบ)`,
+      departmentName,
       telDep: '1234',
       startDate: dateStr,
       startTime: '08:30',

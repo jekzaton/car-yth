@@ -3,7 +3,7 @@
 export type CarBookingNotifyPayload = {
   bookingId?: number | string;
   bookerName: string; // ชื่อผู้จอง
-  departmentName?: string | null; // หน่วยงาน (ถ้ามี)
+  departmentName?: string | null; // แผนก / หน่วยงาน
   telDep: string; // เบอร์ภายใน
   startDate: string; // วันที่เริ่มจอง (YYYY-MM-DD)
   startTime: string; // เวลาเริ่ม (HH:mm)
@@ -58,11 +58,13 @@ function buildCarBookingMessages(data: CarBookingNotifyPayload) {
       : `${startLabel}\nถึง ${endLabel}`;
 
   const carInfo = [data.carCode, data.licensePlate].filter(Boolean).join(' · ');
+  const departmentLabel = data.departmentName?.trim() || '-';
 
   const plainText = [
     `🚗 แจ้งเตือนการจองรถราชการใหม่ (${urgency.label})`,
     ...(carInfo ? [`• รถที่ขอใช้: ${carInfo}`] : []),
-    `• ชื่อผู้จอง: ${data.departmentName ? `${data.bookerName} (${data.departmentName})` : data.bookerName || '-'}`,
+    `• ชื่อผู้จอง: ${data.bookerName || '-'}`,
+    `• แผนก: ${departmentLabel}`,
     `• เบอร์ภายใน: ${data.telDep || '-'}`,
     `• วันที่จอง: ${dateRangeText.replace('\n', ' ')}`,
     `• เรื่อง: ${data.subject || '-'}`,
@@ -170,13 +172,9 @@ function buildCarBookingMessages(data: CarBookingNotifyPayload) {
         paddingAll: '16px',
         backgroundColor: '#FFFFFF',
         contents: [
-          createDetailRow(
-            '👤',
-            'ชื่อผู้จอง',
-            data.departmentName
-              ? `${data.bookerName}\n(${data.departmentName})`
-              : data.bookerName,
-          ),
+          createDetailRow('👤', 'ชื่อผู้จอง', data.bookerName),
+          { type: 'separator', color: '#F1F5F9' },
+          createDetailRow('🏥', 'แผนก', departmentLabel),
           { type: 'separator', color: '#F1F5F9' },
           createDetailRow('☎️', 'เบอร์ภายใน', data.telDep),
           { type: 'separator', color: '#F1F5F9' },
@@ -280,40 +278,22 @@ export async function sendMophCarBookingNotify(
   const { flexMessage, plainText } = buildCarBookingMessages(payload);
 
   try {
-    // 1. ลองส่งแบบ Flex Message ก่อน
     const flexRes = await postToMophNotify(apiUrl, clientKey, secretKey, [
       flexMessage,
     ]);
 
     if (flexRes.ok) {
-      console.log(
-        '[MOPH Notify] ✅ ส่งแจ้งเตือน Flex Message สำเร็จ:',
-        flexRes.bodyText,
-      );
       return { success: true };
     }
 
-    console.warn(
-      `[MOPH Notify] ⚠️ ส่งแบบ Flex ไม่สำเร็จ (${flexRes.status}): ${flexRes.bodyText} -> กำลังสลับส่งแบบข้อความธรรมดา...`,
-    );
-
-    // 2. Fallback: ส่งแบบ Text Message หาก Gateway ปฏิเสธ Flex
     const textRes = await postToMophNotify(apiUrl, clientKey, secretKey, [
       { type: 'text', text: plainText },
     ]);
 
     if (textRes.ok) {
-      console.log(
-        '[MOPH Notify] ✅ ส่งแจ้งเตือนแบบ Text สำเร็จ:',
-        textRes.bodyText,
-      );
       return { success: true };
     }
 
-    console.error(
-      `[MOPH Notify] ❌ ส่งแจ้งเตือนไม่สำเร็จทั้ง Flex และ Text (${textRes.status}):`,
-      textRes.bodyText,
-    );
     return {
       success: false,
       error: `HTTP ${textRes.status}: ${textRes.bodyText}`,

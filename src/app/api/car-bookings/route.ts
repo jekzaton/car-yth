@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 
 import { db } from '@/db';
-import { car_booking, cars, users } from '@/db/schema';
+import { car_booking, cars, departments, users } from '@/db/schema';
 import { verifyAuthToken } from '@/lib/auth';
 import { sendMophCarBookingNotify } from '@/lib/mophNotify';
 
@@ -56,9 +56,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // =========================
-    // GET USER INFO
-    // =========================
+    // 2. แก้ไขส่วน GET USER INFO
     const userResult = await db
       .select({
         userCode: users.user_code,
@@ -66,8 +64,10 @@ export async function POST(req: NextRequest) {
         firstName: users.first_name,
         lastName: users.last_name,
         depId: users.dep_id,
+        departmentName: departments.dep_name,
       })
       .from(users)
+      .leftJoin(departments, eq(users.dep_id, departments.dep_id))
       .where(eq(users.id, Number(auth.userId)))
       .limit(1);
 
@@ -194,8 +194,10 @@ export async function POST(req: NextRequest) {
       `${currentUser.prefix ?? ''}${currentUser.firstName ?? ''} ${currentUser.lastName ?? ''}`.trim() ||
       currentUser.userCode;
 
+    // 3. ส่ง departmentName เข้า sendMophCarBookingNotify
     await sendMophCarBookingNotify({
       bookerName,
+      departmentName: currentUser.departmentName ?? null,
       telDep: cleanTelDep,
       startDate: cleanStartDate,
       startTime: cleanStartTime,
